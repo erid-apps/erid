@@ -1,0 +1,22 @@
+diff --git a/avaje-webview/src/main/resources/META-INF/native-image/io.avaje/avaje-webview/reachability-metadata.json b/avaje-webview/src/main/resources/META-INF/native-image/io.avaje/avaje-webview/reachability-metadata.json
+index 7d1cdb8..cf372e0 100644
+--- a/avaje-webview/src/main/resources/META-INF/native-image/io.avaje/avaje-webview/reachability-metadata.json
++++ b/avaje-webview/src/main/resources/META-INF/native-image/io.avaje/avaje-webview/reachability-metadata.json
+@@ -97,7 +97,7 @@
+           "void*",
+           "void*",
+           "void*",
+-          ["jdouble", "jdouble", "jdouble", "jdouble"]
++          "struct(jdouble,jdouble,jdouble,jdouble)"
+         ]
+       },
+       {
+@@ -247,7 +247,7 @@
+         ]
+       },
+       {
+-        "returnType": ["jdouble", "jdouble", "jdouble", "jdouble"],
++        "returnType": "struct(jdouble,jdouble,jdouble,jdouble)",
+         "parameterTypes": [
+           "void*",
+           "void*"

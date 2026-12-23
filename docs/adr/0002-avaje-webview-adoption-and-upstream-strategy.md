@@ -22,7 +22,7 @@ Ejecutado en NixOS x86_64 con WebKitGTK 6.0, en JVM y Native Image (detalle en `
 
 ### macOS y Windows: deducido, pendiente de validar en hardware real
 
-**Nada de esta subsección se ha ejecutado.** Sale de leer el bytecode del jar 1.0-RC1 y la documentación oficial.
+**Nada de esta subsección se ha ejecutado.** Sale de leer el bytecode del jar 1.0-RC1 y la documentación oficial, y se contrastó con el código fuente del commit `e48ce16` (1.0-RC1).
 
 | | Cómo crea la vista Avaje | Consecuencia deducida |
 |---|---|---|
@@ -30,7 +30,7 @@ Ejecutado en NixOS x86_64 con WebKitGTK 6.0, en JVM y Native Image (detalle en `
 | Windows | `CreateCoreWebView2EnvironmentWithOptions` con opciones nulas; no expone el objeto WebView2 | Un esquema propio debe registrarse en las opciones del entorno. `WebResourceRequested` sobre un host `https` virtual serviría después, pero requiere el objeto |
 | Windows | Carpeta de datos fija en `%APPDATA%\avaje-webview` | Las aplicaciones la compartirían y, con el mismo origen, también `localStorage` |
 
-En Windows solo se leyó la ruta que carga `WebView2Loader.dll`, no la alternativa por registro.
+Comprobado en el código fuente: las dos rutas de Windows (`WebView2Loader.dll` y la alternativa localizada por el registro) pasan opciones nulas. En macOS, `ObjC.NS_RECT_LAYOUT`, el struct de las dos entradas de metadata, son cuatro `double` planos.
 
 Fuentes: [configuración de `WKWebView`](https://developer.apple.com/documentation/webkit/wkwebview/configuration), [`setURLSchemeHandler`](https://developer.apple.com/documentation/webkit/wkwebviewconfiguration/seturlschemehandler(_:forurlscheme:)), [registro de esquemas en WebView2](https://learn.microsoft.com/en-us/microsoft-edge/webview2/reference/win32/icorewebview2customschemeregistration), [contenido local en WebView2](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/working-with-local-content).
 
@@ -52,7 +52,7 @@ Consultado en [GitHub](https://github.com/avaje/avaje-webview) el 23-12-2026:
      1. configurar `WKWebViewConfiguration` antes de crear la vista en macOS;
      2. acceder a las opciones del entorno o al objeto WebView2 en Windows;
      3. poder elegir la carpeta de datos por aplicación en Windows.
-   - Enviar primero la corrección pequeña de la metadata de Native Image (`struct(...)`), para medir la respuesta de los mantenedores. Las dos entradas parecen ser rectángulos de Cocoa; la corrección solo se ha comprobado en que GraalVM en Linux acepta el archivo, no en macOS, y el PR debe decirlo.
+   - Enviar primero la corrección pequeña de la metadata de Native Image (`struct(...)`), para medir la respuesta de los mantenedores. Las dos entradas describen rectángulos de Cocoa (cuatro `double` planos, así que `struct(jdouble,jdouble,jdouble,jdouble)` coincide con el código); la corrección solo se ha comprobado en que GraalVM en Linux acepta el archivo, no en macOS, y el PR debe decirlo. Borradores en `docs/upstream/`.
 
 3. **Plazo de cuatro semanas**, contado desde que se abra la incidencia. Si no hay respuesta o acuerdo, evaluar un fork temporal mínimo para desbloquear el soporte multiplataforma. El fork no queda aprobado por este ADR.
 
