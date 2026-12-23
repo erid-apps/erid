@@ -1,0 +1,279 @@
+# Propuesta: `webview-api` para Erid v0.1
+
+**Estado:** aprobada (23-12-2026). Pendiente de implementar; las interfaces compilan con `javac --release 25`.
+**Base:** ADR 0002 y `PROJECT_TRUTH.md` 3.8.
+
+## Módulos
+
+- `webview-api` (paquete `dev.erid.webview`): sin dependencias. Es lo único que ve la aplicación.
+- `webview-avaje`: implementa `WebViewBackend` sobre Avaje y se descubre con `ServiceLoader`. Aquí quedan Avaje y el FFM.
+
+## Ejemplo de uso
+
+```java
+import dev.erid.webview.*;
+
+public final class Demo {
+  public static void main(String[] args) {
+    Erid.run(Application.builder("dev.erid.demo")
+        .window(new WindowConfig("Demo", 720, 520, true, false))
+        .assets(_ -> java.util.Optional.empty())
+        .command("greet", call -> "\"Hola\"")
+        .command("divide", call -> {
+          throw new CommandException("division_by_zero", "no se puede dividir entre cero");
+        })
+        .onReady(window -> window.emit("ready", "{}"))
+        .build());
+  }
+}
+```
+
+## Interfaces Java
+
+### `Erid`
+
+```java
+import java.util.ServiceLoader;
+
+public final class Erid {
+  private Erid() {}
+
+  /** Llamar desde el hilo principal. Bloquea hasta que se cierra la ventana. */
+  public static void run(Application application) {
+    ServiceLoader.load(WebViewBackend.class)
+        .findFirst()
+        .orElseThrow(() -> new IllegalStateException("no hay ningún backend de WebView"))
+        .run(application);
+  }
+}
+```
+
+### `Application`
+
+```java
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Objects;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
+
+public record Application(
+    AppId id,
+    WindowConfig window,
+    AssetLoader assets,
+    Map<String, Command> commands,
+    Consumer<Window> onReady,
+    Predicate<Window> onCloseRequested) {
+
+  public static Builder builder(String appId) {
+    return new Builder(new AppId(appId));
+  }
+
+  public static final class Builder {
+    private final AppId id;
+    private final Map<String, Command> commands = new HashMap<>();
+    private WindowConfig window;
+    private AssetLoader assets;
+    private Consumer<Window> onReady = _ -> {};
+    private Predicate<Window> onCloseRequested = _ -> true;
+
+    private Builder(AppId id) {
+      this.id = id;
+    }
+
+    public Builder window(WindowConfig window) {
+      this.window = window;
+      return this;
+    }
+
+    public Builder assets(AssetLoader assets) {
+      this.assets = assets;
+      return this;
+    }
+
+    public Builder command(String name, Command command) {
+      if (commands.putIfAbsent(name, command) != null) {
+        throw new IllegalArgumentException("comando repetido: " + name);
+      }
+      return this;
+    }
+
+    /** La interfaz cargó el SDK de Erid. Corre en el hilo de la ventana: no bloquear. */
+    public Builder onReady(Consumer<Window> onReady) {
+      this.onReady = onReady;
+      return this;
+    }
+
+    /** Devolver false impide el cierre. Corre en el hilo de la ventana: no bloquear. */
+    public Builder onCloseRequested(Predicate<Window> onCloseRequested) {
+      this.onCloseRequested = onCloseRequested;
+      return this;
+    }
+
+    public Application build() {
+      return new Application(
+          id,
+          window != null ? window : WindowConfig.of(id.value()),
+          Objects.requireNonNull(assets, "falta assets(...)"),
+          Map.copyOf(commands),
+          onReady,
+          onCloseRequested);
+    }
+  }
+}
+```
+
+### `AppId`
+
+```java
+import java.util.regex.Pattern;
+
+/** Identificador en formato de dominio inverso. Separa los datos de cada aplicación. */
+public record AppId(String value) {
+  private static final Pattern FORMAT = Pattern.compile("[a-z][a-z0-9-]*(\\.[a-z][a-z0-9-]*)+");
+
+  public AppId {
+    if (value.length() > 128 || !FORMAT.matcher(value).matches()) {
+      throw new IllegalArgumentException("identificador de aplicación no válido: " + value);
+    }
+  }
+}
+```
+
+### `WindowConfig`
+
+```java
+public record WindowConfig(String title, int width, int height, boolean resizable, boolean devTools) {
+  public static WindowConfig of(String title) {
+    return new WindowConfig(title, 800, 600, true, false);
+  }
+}
+```
+
+### `Window`
+
+```java
+/** Ventana en ejecución. Sus métodos se pueden llamar desde cualquier hilo. */
+public interface Window {
+  /** Evento Java → JS. {@code json} es el dato ya serializado. */
+  void emit(String event, String json);
+
+  void setTitle(String title);
+
+  void close();
+}
+```
+
+### `AssetLoader`
+
+```java
+import java.io.IOException;
+import java.util.Optional;
+
+@FunctionalInterface
+public interface AssetLoader {
+  /**
+   * @param path ruta absoluta ya validada por Erid (sin "..", escapes ni consulta)
+   * @return vacío si no existe; el WebView recibe un 404
+   */
+  Optional<Asset> load(String path) throws IOException;
+}
+```
+
+### `Asset`
+
+```java
+import java.io.IOException;
+import java.io.InputStream;
+
+/** Recurso servido al WebView. {@code length} es -1 si no se conoce. */
+public record Asset(String contentType, long length, Body body) {
+  @FunctionalInterface
+  public interface Body {
+    InputStream open() throws IOException;
+  }
+}
+```
+
+### `Command`
+
+```java
+/** Se ejecuta en un hilo virtual: puede bloquear. */
+@FunctionalInterface
+public interface Command {
+  /** @return el resultado en JSON; la promesa de JavaScript se resuelve con él */
+  String handle(Invocation call) throws Exception;
+
+  record Invocation(String argsJson, Window window) {}
+}
+```
+
+### `CommandException`
+
+```java
+/**
+ * Error previsto: su código y mensaje llegan a JavaScript. Cualquier otra excepción se registra
+ * en Java y JavaScript solo recibe {@code internal}.
+ */
+public final class CommandException extends Exception {
+  private static final long serialVersionUID = 1L;
+
+  private final String code;
+
+  public CommandException(String code, String message) {
+    super(message);
+    this.code = code;
+  }
+
+  public String code() {
+    return code;
+  }
+}
+```
+
+### `WebViewBackend`
+
+```java
+/** SPI que implementa el adaptador (hoy, sobre Avaje). La aplicación no la usa. */
+public interface WebViewBackend {
+  /** Bloquea hasta que se cierra la ventana. */
+  void run(Application application);
+}
+```
+
+## SDK de JavaScript
+
+```ts
+export class EridError extends Error { code: string }
+export function invoke<T>(command: string, args?: unknown): Promise<T>;
+export function on<T>(event: string, handler: (data: T) => void): () => void; // devuelve la baja
+export function ready(): void; // llamar después de registrar los on(...)
+```
+
+## Contrato del backend
+
+- `run` se llama en el hilo principal; la ventana se crea en ese hilo.
+- El origen lo elige el backend. La aplicación usa rutas relativas y arranca en `/index.html`.
+- Antes de llamar a `AssetLoader`, el backend valida la ruta. La validación no se delega a la aplicación.
+- Se bloquea la navegación fuera del origen propio: el puente no debe quedar al alcance de páginas ajenas.
+- Los datos viajan a JavaScript como cadena escapada y se leen con `JSON.parse`; nunca se concatenan como código.
+- Códigos reservados: `unknown_command` e `internal`.
+- Los eventos emitidos antes de `ready()` se guardan y se entregan al llamarlo.
+- Las respuestas que lleguen con la ventana cerrada se descartan.
+
+## Decisiones aprobadas (23-12-2026)
+
+1. **El origen lo elige el backend.** En Linux, `erid://localhost`; en Windows probablemente sea un host `https` virtual.
+2. **JSON como `String`**, sin dependencias en `webview-api`. Un módulo serializador aparte se evaluará después.
+3. **Una sola ventana** en la v0.1.
+4. **Los eventos anteriores a `ready()` se guardan en cola** y se entregan cuando la interfaz llama a `ready()`.
+
+## Fuera de la v0.1
+
+CSP, rangos HTTP, varias ventanas, menús, diálogos, cancelación y plazos de comandos, y permisos por comando.
+
+## Sin probar
+
+- Un origen con el identificador como host (`erid://<appId>/`), que aislaría los datos también por origen.
+- macOS y Windows (ADR 0002).
+- El bloqueo de navegación y los marcos embebidos con el puente de Avaje.
