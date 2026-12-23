@@ -1,0 +1,79 @@
+# ADR 0002: Adopción provisional de Avaje Webview y estrategia de contribución aguas arriba
+
+- **Fecha:** 23 de diciembre de 2026
+- **Estado:** Propuesto
+- **Contexto:** `PROJECT_TRUTH.md` (secciones 3.5, 3.7, 3.8 y 12.2), [ADR 0001](0001-close-tuf-poc-and-prioritize-core-mvp.md), `vertical-slice/`
+
+## Contexto y problema
+
+Erid necesita una capa de ventana y WebView en Linux, macOS y Windows, con assets servidos desde un origen propio, sin servidor HTTP. El vertical slice usa Avaje Webview 1.0-RC1. Hay que decidir si se adopta, se bifurca o se sustituye por un adaptador FFM propio, antes de diseñar la API pública de la v0.1.
+
+## Evidencia
+
+### Linux: probado
+
+Ejecutado en NixOS x86_64 con WebKitGTK 6.0, en JVM y Native Image (detalle en `PROJECT_TRUTH.md` 3.8):
+
+- El puente asíncrono JS ↔ Java funciona, con manejo de errores.
+- `erid://localhost` funciona **sin modificar Avaje**, registrando el esquema por FFM en el contexto web por defecto. Depende de un detalle interno: Avaje crea la vista con `webkit_web_view_new()`.
+- Para aislar `localStorage` entre aplicaciones hay que llamar a `g_set_prgname` antes de crear la ventana.
+- Native Image necesitó tres ajustes: corregir dos entradas `struct` de la metadata del jar, añadir el downcall de `gtk_box_new` y activar `-H:+SharedArenaSupport`.
+- Los bindings son síncronos en el hilo de la interfaz, y la API pública solo expone el puntero de la ventana.
+
+### macOS y Windows: deducido, pendiente de validar en hardware real
+
+**Nada de esta subsección se ha ejecutado.** Sale de leer el bytecode del jar 1.0-RC1 y la documentación oficial.
+
+| | Cómo crea la vista Avaje | Consecuencia deducida |
+|---|---|---|
+| macOS | El constructor público crea `WKWebViewConfiguration` y enseguida el `WKWebView`, sin punto de extensión | El manejador de esquema debe estar en la configuración antes de crear la vista; no se puede añadir desde fuera de forma soportada |
+| Windows | `CreateCoreWebView2EnvironmentWithOptions` con opciones nulas; no expone el objeto WebView2 | Un esquema propio debe registrarse en las opciones del entorno. `WebResourceRequested` sobre un host `https` virtual serviría después, pero requiere el objeto |
+| Windows | Carpeta de datos fija en `%APPDATA%\avaje-webview` | Las aplicaciones la compartirían y, con el mismo origen, también `localStorage` |
+
+En Windows solo se leyó la ruta que carga `WebView2Loader.dll`, no la alternativa por registro.
+
+Fuentes: [configuración de `WKWebView`](https://developer.apple.com/documentation/webkit/wkwebview/configuration), [`setURLSchemeHandler`](https://developer.apple.com/documentation/webkit/wkwebviewconfiguration/seturlschemehandler(_:forurlscheme:)), [registro de esquemas en WebView2](https://learn.microsoft.com/en-us/microsoft-edge/webview2/reference/win32/icorewebview2customschemeregistration), [contenido local en WebView2](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/working-with-local-content).
+
+### Proyecto aguas arriba
+
+Consultado en [GitHub](https://github.com/avaje/avaje-webview) el 23-12-2026:
+
+- Licencia MIT; 1.0-RC1 publicada el 18-12-2026.
+- Los commits humanos se concentran en dos personas principales.
+- No se encontraron PR externos ni guía de contribución: no se sabe cómo responderán.
+- No se vio ninguna incidencia sobre esquemas o assets (se revisaron títulos y búsquedas, no los cuerpos ni el código).
+
+## Decisión propuesta
+
+1. **Adoptar Avaje Webview 1.0-RC1 de forma provisional, detrás de una interfaz propia de Erid.** El núcleo y la API pública no dependen de tipos de Avaje; el acoplamiento, incluido el FFM que se apoye en sus detalles internos, queda en un adaptador sustituible.
+
+2. **Contribuir aguas arriba primero.**
+   - Abrir una incidencia con los tres requisitos:
+     1. configurar `WKWebViewConfiguration` antes de crear la vista en macOS;
+     2. acceder a las opciones del entorno o al objeto WebView2 en Windows;
+     3. poder elegir la carpeta de datos por aplicación en Windows.
+   - Enviar primero la corrección pequeña de la metadata de Native Image (`struct(...)`), para medir la respuesta de los mantenedores. Las dos entradas parecen ser rectángulos de Cocoa; la corrección solo se ha comprobado en que GraalVM en Linux acepta el archivo, no en macOS, y el PR debe decirlo.
+
+3. **Plazo de cuatro semanas**, contado desde que se abra la incidencia. Si no hay respuesta o acuerdo, evaluar un fork temporal mínimo para desbloquear el soporte multiplataforma. El fork no queda aprobado por este ADR.
+
+4. **Descartar por ahora un adaptador FFM propio completo** para los tres sistemas.
+
+## Alternativas consideradas
+
+| Alternativa | A favor | En contra |
+|---|---|---|
+| Contribuir a Avaje (elegida) | Cambio pequeño aguas arriba; la lógica de assets queda en Erid | Depende de que los mantenedores lo acepten |
+| Fork temporal inmediato | No depende de terceros | Hay que seguir sus versiones y mantener código de plataformas que no podemos probar |
+| Adaptador FFM propio | Control total | Ventanas, puente y WebView en tres sistemas |
+
+## Consecuencias
+
+- **Positivas:** la v0.1 puede avanzar en Linux sin esperar a terceros, y Avaje se puede sustituir sin cambiar la API pública.
+- **Negativas:** hay una capa de abstracción que mantener. El origen propio en Linux depende de un detalle interno de Avaje que una versión nueva podría cambiar. macOS y Windows siguen sin soporte demostrado.
+
+## Pendiente
+
+- Validar macOS y Windows en hardware real.
+- Abrir la incidencia y el PR, y anotar aquí la fecha y los enlaces.
+- Decidir cómo se obtiene ese hardware o CI.
+- Revisar esta decisión al vencer el plazo o al publicarse Avaje 1.0.

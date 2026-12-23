@@ -198,6 +198,8 @@ La biblioteca es una posible base de bajo nivel, no un sustituto del framework c
 
 Primeras observaciones del prototipo, incluida la compatibilidad con Native Image, en 3.8.
 
+**PROPUESTA** ([ADR 0002](docs/adr/0002-avaje-webview-adoption-and-upstream-strategy.md), estado «Propuesto»): adopción provisional de Avaje 1.0-RC1 detrás de una interfaz propia, contribución aguas arriba primero y revisión a las cuatro semanas. macOS y Windows se han deducido del bytecode y la documentación; falta validarlos en hardware real.
+
 ## 3.6. Motores por plataforma — arquitectura objetivo
 
 | Plataforma | WebView candidato | Dependencia / asunto |
@@ -2601,6 +2603,7 @@ Para Linux x86_64 hay evidencia parcial en 3.8 (Native Image, memoria, hilos y e
 1. Nombre definitivo de la CLI (el del proyecto es Erid, ADR 0001).
 2. Licencia: MIT, Apache-2.0 u otra.
 3. Adoptar Avaje Webview, contribuir a él, crear un fork o implementar otro adaptador.
+   - **PROPUESTO, sin aceptar** ([ADR 0002](docs/adr/0002-avaje-webview-adoption-and-upstream-strategy.md)).
 4. Sistema de build del propio repositorio: Maven o Gradle.
    - **DECIDIDO para el vertical slice (23-12-2026):** Maven. Para el resto del repositorio y para el soporte a Gradle sigue pendiente.
 5. Si Maven y Gradle serán ambos targets del primer release o se priorizará uno y se añadirá el otro después.
@@ -2860,7 +2863,7 @@ Fuentes consultadas para esta versión del documento. Las páginas de versiones 
 
 # 15. Resumen ejecutivo para retomar el proyecto
 
-**Estado actual (23-12-2026, ADR 0001):** el proyecto es **Erid**. La CLI, el instalador y TUF (bloque 7) pasan a Fase 2. La Fase 1 es un vertical slice en Linux con Java 25, Avaje Webview y React/Vite; ya funciona en JVM y Native Image y se ha comparado con Tauri 2, que sale mejor en arranque, memoria y tamaño (3.8). En Linux ya carga los assets con origen propio `erid://localhost`. El siguiente paso es un ADR sobre Avaje frente a un adaptador propio.
+**Estado actual (23-12-2026, ADR 0001):** el proyecto es **Erid**. La CLI, el instalador y TUF (bloque 7) pasan a Fase 2. La Fase 1 es un vertical slice en Linux con Java 25, Avaje Webview y React/Vite; ya funciona en JVM y Native Image y se ha comparado con Tauri 2, que sale mejor en arranque, memoria y tamaño (3.8). En Linux ya carga los assets con origen propio `erid://localhost`. El [ADR 0002](docs/adr/0002-avaje-webview-adoption-and-upstream-strategy.md), en estado «Propuesto», cierra la exploración arquitectónica; lo siguiente es diseñar la API pública y la arquitectura de la v0.1.
 
 La idea es un framework open source de escritorio con **Java local como backend y frontend web**, inspirado en Tauri por su consumo contenido y uso del WebView del sistema.
 
@@ -2919,5 +2922,6 @@ La primera meta no es implementar todo Tauri. Es demostrar una aplicación React
 | 23-12-2026 | Se añade 3.8 con la evidencia del vertical slice en JVM y Native Image (mediciones, tres ajustes de GraalVM 25, límites observados de Avaje 1.0-RC1 y enlazado dinámico), con referencias desde 0, 3.5, 12.1 y 15. | Evidencia registrada; Avaje sin decidir; comparación con Tauri pendiente |
 | 23-12-2026 | Se actualiza 3.8 con la comparación Erid nativo / Erid JVM / Tauri 2: Tauri sale mejor en arranque, PSS, tamaño del binario y recompilación; Erid en compilación limpia. Se registra el reparto orientativo de la diferencia del proceso principal. | Evidencia registrada; sin cambios de decisión |
 | 23-12-2026 | Se añade a 3.8 el origen propio `erid://localhost` en Linux (antes `about:blank`), el requisito de un identificador por aplicación, la evidencia sobre Avaje y los límites actuales; referencias en 3.7, 12.1, 12.2 y 15. | Evidencia registrada; Avaje y protocolo multiplataforma sin decidir |
+| 23-12-2026 | Se redacta el ADR 0002 sobre Avaje Webview y la contribución aguas arriba, y se enlaza desde 3.5, 12.2 y 15. | Propuesto; incidencia y PR sin abrir; macOS y Windows sin validar |
 
 **Regla de mantenimiento:** cada cambio de alcance, decisión aprobada, propuesta relevante o evidencia que modifique el diseño debe registrarse aquí y en la sección correspondiente. Mantener explícita la diferencia entre confirmado, propuesto, por validar y pendiente de decisión.
