@@ -1,0 +1,11 @@
+{
+  "productName": "erid-tauri-ref",
+  "version": "0.1.0",
+  "identifier": "dev.erid.tauriref",
+  "build": { "frontendDist": "../frontend/dist" },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [{ "title": "Erid · referencia Tauri", "width": 720, "height": 520 }]
+  },
+  "bundle": { "active": false, "icon": ["icons/icon.png"] }
+}

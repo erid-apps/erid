@@ -1,0 +1,185 @@
+{
+  "mode": "tauri",
+  "utc": "2026-12-23T22:06:36Z",
+  "kernel": "6.18.57",
+  "self_test_exit_codes": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+  ],
+  "self_test_output": [
+    "READY",
+    "OK    promesa resuelta -> Hola, Erid, desde Rust",
+    "OK    caracteres especiales -> Hola, ñandú 世界 \"comillas\" \\ </script>, desde Rust",
+    "OK    error de Java -> no se puede dividir entre cero",
+    "OK    comando no registrado -> comando no registrado: borrarTodo",
+    "OK    interfaz viva durante 1 s de Java -> 10 ticks",
+    "OK    origen sin servidor -> tauri://localhost/"
+  ],
+  "ready_ms": {
+    "median": 517.0,
+    "min": 507.3,
+    "max": 548.0
+  },
+  "rss_mib": {
+    "median": 496.0,
+    "min": 495.9,
+    "max": 496.2
+  },
+  "pss_mib": {
+    "median": 253.1,
+    "min": 253.1,
+    "max": 253.3
+  },
+  "pss_by_process_mib": {
+    "main": {
+      "median": 83.4,
+      "min": 83.3,
+      "max": 83.4
+    },
+    "WebKitWebProces": {
+      "median": 132.3,
+      "min": 132.2,
+      "max": 132.4
+    },
+    "WebKitNetworkPr": {
+      "median": 37.5,
+      "min": 37.5,
+      "max": 37.5
+    },
+    "bwrap": {
+      "median": 0,
+      "min": 0,
+      "max": 0
+    },
+    "xdg-dbus-proxy": {
+      "median": 0,
+      "min": 0,
+      "max": 0
+    }
+  },
+  "unreadable_processes": 0,
+  "listening_ports": [
+    0,
+    0,
+    0,
+    0,
+    0
+  ],
+  "idle_runs": [
+    {
+      "processes": [
+        {
+          "name": "erid-tauri-ref",
+          "rss_mib": 176.7,
+          "pss_mib": 83.4
+        },
+        {
+          "name": "WebKitWebProces",
+          "rss_mib": 226.4,
+          "pss_mib": 132.2
+        },
+        {
+          "name": "WebKitNetworkPr",
+          "rss_mib": 92.8,
+          "pss_mib": 37.5
+        }
+      ],
+      "listening_ports": 0,
+      "rss_mib": 495.9,
+      "pss_mib": 253.1
+    },
+    {
+      "processes": [
+        {
+          "name": "erid-tauri-ref",
+          "rss_mib": 176.7,
+          "pss_mib": 83.4
+        },
+        {
+          "name": "WebKitWebProces",
+          "rss_mib": 226.4,
+          "pss_mib": 132.2
+        },
+        {
+          "name": "WebKitNetworkPr",
+          "rss_mib": 92.9,
+          "pss_mib": 37.5
+        }
+      ],
+      "listening_ports": 0,
+      "rss_mib": 496.0,
+      "pss_mib": 253.1
+    },
+    {
+      "processes": [
+        {
+          "name": "erid-tauri-ref",
+          "rss_mib": 176.7,
+          "pss_mib": 83.4
+        },
+        {
+          "name": "WebKitWebProces",
+          "rss_mib": 226.6,
+          "pss_mib": 132.4
+        },
+        {
+          "name": "WebKitNetworkPr",
+          "rss_mib": 92.9,
+          "pss_mib": 37.5
+        }
+      ],
+      "listening_ports": 0,
+      "rss_mib": 496.2,
+      "pss_mib": 253.3
+    },
+    {
+      "processes": [
+        {
+          "name": "erid-tauri-ref",
+          "rss_mib": 176.6,
+          "pss_mib": 83.3
+        },
+        {
+          "name": "WebKitWebProces",
+          "rss_mib": 226.5,
+          "pss_mib": 132.3
+        },
+        {
+          "name": "WebKitNetworkPr",
+          "rss_mib": 92.9,
+          "pss_mib": 37.5
+        }
+      ],
+      "listening_ports": 0,
+      "rss_mib": 496.0,
+      "pss_mib": 253.1
+    },
+    {
+      "processes": [
+        {
+          "name": "erid-tauri-ref",
+          "rss_mib": 176.6,
+          "pss_mib": 83.3
+        },
+        {
+          "name": "WebKitWebProces",
+          "rss_mib": 226.5,
+          "pss_mib": 132.4
+        },
+        {
+          "name": "WebKitNetworkPr",
+          "rss_mib": 92.8,
+          "pss_mib": 37.5
+        }
+      ],
+      "listening_ports": 0,
+      "rss_mib": 495.9,
+      "pss_mib": 253.2
+    }
+  ]
+}

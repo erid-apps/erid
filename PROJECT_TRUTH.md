@@ -26,7 +26,7 @@ Este archivo concentra exclusivamente el contexto del proyecto para poder contin
 1. Leer este documento antes de recomendar arquitectura, generar código o proponer cambios de alcance.
 2. No presentar una propuesta como decisión aprobada.
 3. No inventar el nombre del proyecto, del comando CLI, versiones, métricas, compatibilidad o funcionalidades.
-4. Existen el repositorio `erid`, el [ADR 0001](docs/adr/0001-close-tuf-poc-and-prioritize-core-mvp.md) y los prototipos archivados de la PoC TUF (`prototypes/tuf-compare/`), que son experimentales y no forman parte del producto. Todavía no hay código del framework ni benchmarks frente a Tauri: no darlos por hechos.
+4. Existen el repositorio `erid`, el [ADR 0001](docs/adr/0001-close-tuf-poc-and-prioritize-core-mvp.md) y los prototipos archivados de la PoC TUF (`prototypes/tuf-compare/`), que son experimentales y no forman parte del producto. El slice experimental está en `vertical-slice/` (evidencia en 3.8). Hay una primera comparación mínima frente a Tauri 2 (3.8). Todavía no hay código del framework: no darlo por hecho.
 5. Mantener el requisito de bajo consumo como criterio central. Una implementación que simplemente funcione no demuestra que cumpla el propósito.
 6. Priorizar entregas verticales pequeñas y verificables. El proyecto corre riesgo de abandono si la primera versión útil se prolonga más de un año.
 7. Verificar documentación primaria y versiones actuales antes de modificar decisiones técnicas dependientes de versiones.
@@ -196,6 +196,8 @@ Requisitos Linux mencionados por el proyecto: GTK4, WebKitGTK 6.0 y JavaScriptCo
 
 La biblioteca es una posible base de bajo nivel, no un sustituto del framework completo.
 
+Primeras observaciones del prototipo, incluida la compatibilidad con Native Image, en 3.8.
+
 ## 3.6. Motores por plataforma — arquitectura objetivo
 
 | Plataforma | WebView candidato | Dependencia / asunto |
@@ -213,6 +215,87 @@ La selección está basada en el soporte que declara Avaje Webview y debe verifi
 **POR VALIDAR:** estrategia segura de carga de HTML, CSS, JS, fuentes, imágenes y otros assets locales. No declarar resuelto el origen `app://localhost` ni un protocolo equivalente hasta implementarlo y probarlo en los tres motores.
 
 Puede existir un servidor de desarrollo de Vite durante `dev`; eso no implica que el bridge de producción use HTTP.
+
+---
+
+## 3.8. Evidencia del vertical slice en Linux: JVM, Native Image y referencia Tauri 2 (23-12-2026)
+
+Código experimental en `vertical-slice/`; no es código del framework. **Esta evidencia no decide la adopción de Avaje** (ver 12.2, punto 3).
+
+**Entorno:** NixOS 26.05 x86_64, kernel 6.18.57, 8 hilos, 15 GiB de RAM, sesión Wayland (Hyprland); GraalVM CE 25.0.2, Maven 3.9.12, `native-maven-plugin` 1.1.21, Avaje Webview 1.0-RC1 (release candidate), GTK 4.22.5, WebKitGTK/JavaScriptCoreGTK 2.54.3 (ABI 6.0), React 19.3.1, Vite 8.4.5. Referencia en `vertical-slice/tauri-ref/`: Tauri 2.13.1 (características por defecto), Rust 1.95.0, GTK 3.24.52, WebKitGTK 2.54.3 (ABI 4.1). CPU AMD Ryzen 5 7235HS.
+
+### Comprobado
+
+El frontend (JS y CSS incrustados en un único HTML, sin servidor HTTP) se carga desde un recurso de Java y llama a Java de forma asíncrona. La autoprueba, igual en JVM y nativo, pasa: promesa resuelta, caracteres no ASCII y comillas, error de Java recibido como rechazo, comando no registrado rechazado, interfaz activa durante 1 s de trabajo en Java y origen sin servidor. No se observó ningún puerto TCP/UDP a la escucha en el árbol de procesos (5 mediciones por modo). No hubo comprobación visual ni capturas.
+
+### Mediciones comparativas
+
+Misma sesión, mismo HTML/React, mismos comandos y misma autoprueba (`src/main/resources/selftest.js`).
+
+| Métrica | Erid nativo | Erid JVM | Tauri 2 release |
+|---|---|---|---|
+| Arranque hasta el primer fotograma de React, mediana (mín.–máx.), 7 repeticiones | 617 ms (590–670) | 886 ms (830–911) | **517 ms** (507–548) |
+| PSS del árbol en reposo a los 10 s, mediana, 5 repeticiones | 327 MiB | 405 MiB | **253 MiB** |
+| · proceso principal | 161 MiB | 240 MiB | **83 MiB** |
+| · `WebKitWebProcess` | 124 MiB | 124 MiB | 132 MiB |
+| · `WebKitNetworkProcess` | 38 MiB | 38 MiB | 38 MiB |
+| · `bwrap` + `xdg-dbus-proxy` | 3 MiB | 3 MiB | no aparecen |
+| RSS sumado del árbol, mediana | 604 MiB | 683 MiB | **496 MiB** |
+| Binario, sin símbolos | 20 056 280 bytes | no aplica (requiere JDK) | **7 226 624 bytes** |
+| Binario con `gzip -9` | 6 549 932 bytes | no aplica | **2 526 450 bytes** |
+| Compilación limpia, 2 repeticiones | **45–47 s** (`native-image`: 41–42 s) | no medida | 160–164 s |
+| Recompilación tras cambiar el backend | unos 45 s (completa) | no medida | **26 s** |
+| Autoprueba (6 comprobaciones) | pasa | pasa | pasa |
+| Puertos TCP/UDP a la escucha | ninguno | ninguno | ninguno |
+
+**Resultado:** Tauri 2 queda por delante de Erid nativo en arranque (unos 100 ms menos), PSS (74 MiB menos; Erid usa un 29 % más) y tamaño del binario (Erid es 2,8 veces mayor). Erid compila en limpio en menos tiempo; Tauri recompila antes un cambio. Con estos datos no se puede sostener que Erid sea tan ligero como Tauri (criterio de 13, Rendimiento).
+
+**Proceso principal (+78 MiB frente a Tauri), una sola muestra por variante, orientativo:**
+
+| PSS por tipo de mapeo | Erid nativo | Tauri | Diferencia |
+|---|---|---|---|
+| Bibliotecas gráficas (Mesa, LLVM, Vulkan, GL) | 59 | 24 | +35 |
+| Memoria anónima (heaps) | 47 | 20 | +27 |
+| Ejecutable propio (código y heap de imagen) | 14 | 5 | +9 |
+| Resto | 40 | 34 | +6 |
+
+- Aproximadamente, +35 MiB son de GTK 4/gráficos y +36 MiB de heaps y ejecutable.
+- No está separado cuánto de la memoria anónima es de Java y cuánto de GTK.
+- Con `GSK_RENDERER=cairo` (una muestra), la parte gráfica de Erid baja de 59 a 43 MiB y su proceso principal de 161 a 145 MiB. No es un ajuste adoptado.
+
+**Diferencias que limitan la comparación:**
+
+- GTK 4 + WebKitGTK 6.0 frente a GTK 3 + WebKitGTK 4.1. El PSS depende además de qué otros procesos compartan esas bibliotecas.
+- En Erid, WebKit se ejecuta dentro de `bwrap`; en la ejecución de Tauri no aparece. El aislamiento no es equivalente.
+- Origen `about:blank` en Erid y `tauri://localhost` en Tauri.
+- Un solo equipo, cachés calientes y aplicación mínima.
+
+**Método** (`vertical-slice/scripts/measure.py`): arranque desde lanzar el proceso hasta que React avisa al backend tras `requestAnimationFrame`, con la autoprueba activada; memoria desde `smaps_rollup` a los 10 s, sin interacción. Las compilaciones no incluyen descargas ni el frontend. Datos en `vertical-slice/results/`.
+
+**No medido:** CPU, pico bajo carga, latencia del puente, estabilidad prolongada, arranque en frío ni Electron.
+
+Una medición anterior del mismo día, previa a compartir la autoprueba, dio para Erid nativo 609 ms y 340 MiB de PSS; la diferencia da idea de la variación entre sesiones.
+
+### Ajustes necesarios para Native Image (GraalVM CE 25.0.2 + Avaje 1.0-RC1)
+
+| Fallo observado | Ajuste aplicado |
+|---|---|
+| La compilación rechaza la metadata incluida en el jar: dos retornos/parámetros struct escritos como lista (`["jdouble","jdouble","jdouble","jdouble"]`) | Excluirla con `--exclude-config` y usar una copia completa con esas dos entradas como `struct(jdouble,jdouble,jdouble,jdouble)` |
+| `MissingForeignRegistrationError` al arrancar (`gtk_box_new`) | Registrar el downcall `(jint, jint) → void*`, ausente en la metadata de Avaje |
+| `Support for Arena.ofShared is not active` al salir de `GtkWebView.run()` | `-H:+UnlockExperimentalVMOptions -H:+SharedArenaSupport` (opción experimental) |
+
+Además, `web/index.html` se declara como recurso en `reachability-metadata.json`. Solo están probadas las rutas de Avaje que usa el slice; otras funciones pueden requerir más metadata. La copia corregida habrá que revisarla en cada cambio de versión de Avaje.
+
+### Límites observados de Avaje 1.0-RC1
+
+- Los bindings son síncronos y se ejecutan en el hilo de la interfaz (leído en el bytecode). El slice usa un único binding que responde al momento, ejecuta el comando en un hilo virtual y resuelve la promesa con `eval`.
+- La API pública no da acceso directo al `WebKitWebView`: `nativeWindowPointer()` devuelve la ventana GTK. Registrar un esquema propio en el contexto web de WebKitGTK por FFM es una vía **por validar**.
+- La página cargada con `setHTML` queda en el origen `about:blank`. No se han probado `localStorage`, `fetch` de assets ni módulos separados; la carga con origen propio sigue pendiente (3.7).
+- `onPageLoaded` se notifica dos veces (observado en JVM). Una autoprueba lanzada en la primera notificación no obtuvo respuesta en nativo; ahora la inicia React al estar listo.
+
+### Distribución
+
+El binario está enlazado dinámicamente contra la glibc del flake y carga GTK y WebKitGTK en ejecución. Fuera del shell de Nix (sin `LD_LIBRARY_PATH`) falla con `Can't load library: libglib-2.0.so.0`. Su intérprete y `RUNPATH` contienen rutas de `/nix/store` y de la carpeta de compilación. **No es distribuible tal cual**; el empaquetado sigue pendiente.
 
 ---
 
@@ -2490,6 +2573,8 @@ Los siguientes puntos no deben tratarse como resueltos.
 - Compatibilidad de Oracle GraalVM 25 para macOS Intel; la documentación consultada indica AArch64.
 - NixOS y bibliotecas dinámicas del WebView.
 
+Para Linux x86_64 hay evidencia parcial en 3.8 (Native Image, memoria, hilos y enlazado); no cierra estos riesgos.
+
 ## 12.2. Decisiones pendientes
 
 1. Nombre definitivo de la CLI (el del proyecto es Erid, ADR 0001).
@@ -2753,7 +2838,7 @@ Fuentes consultadas para esta versión del documento. Las páginas de versiones 
 
 # 15. Resumen ejecutivo para retomar el proyecto
 
-**Estado actual (23-12-2026, ADR 0001):** el proyecto es **Erid**. La CLI, el instalador y TUF (bloque 7) pasan a Fase 2. Lo siguiente es la Fase 1: un vertical slice en Linux con Java 25, Avaje Webview y React/Vite.
+**Estado actual (23-12-2026, ADR 0001):** el proyecto es **Erid**. La CLI, el instalador y TUF (bloque 7) pasan a Fase 2. La Fase 1 es un vertical slice en Linux con Java 25, Avaje Webview y React/Vite; ya funciona en JVM y Native Image y se ha comparado con Tauri 2, que sale mejor en arranque, memoria y tamaño (3.8). El siguiente paso está por decidir.
 
 La idea es un framework open source de escritorio con **Java local como backend y frontend web**, inspirado en Tauri por su consumo contenido y uso del WebView del sistema.
 
@@ -2809,5 +2894,7 @@ La primera meta no es implementar todo Tauri. Es demostrar una aplicación React
 | 23-12-2026 | ADR 0001: el proyecto se llama Erid; Go (`go-tuf/v2` 2.6.0) seleccionado provisionalmente para Fase 2 y Rust archivado; PoC de TUF cerrada sin bloques A ni C; 7.7 a 7.17 pasan a Fase 2 y 7.17 se reubica en el bloque 7; la Fase 1 es el vertical slice en Linux. | Aprobado |
 | 23-12-2026 | Se extiende la marca de Fase 2 a 7.1–7.6 (todo el bloque 7), se separan en §13 los criterios de v0.1 y de Fase 2, se actualiza la instrucción 4 de §0 y se corrige en el ADR 0001 la cifra de dependencias de Rust. | Aprobado |
 | 23-12-2026 | Maven es la herramienta de build del vertical slice de Fase 1 (`vertical-slice/`). No decide el soporte a Gradle ni el build definitivo del repositorio. | Aprobado |
+| 23-12-2026 | Se añade 3.8 con la evidencia del vertical slice en JVM y Native Image (mediciones, tres ajustes de GraalVM 25, límites observados de Avaje 1.0-RC1 y enlazado dinámico), con referencias desde 0, 3.5, 12.1 y 15. | Evidencia registrada; Avaje sin decidir; comparación con Tauri pendiente |
+| 23-12-2026 | Se actualiza 3.8 con la comparación Erid nativo / Erid JVM / Tauri 2: Tauri sale mejor en arranque, PSS, tamaño del binario y recompilación; Erid en compilación limpia. Se registra el reparto orientativo de la diferencia del proceso principal. | Evidencia registrada; sin cambios de decisión |
 
 **Regla de mantenimiento:** cada cambio de alcance, decisión aprobada, propuesta relevante o evidencia que modifique el diseño debe registrarse aquí y en la sección correspondiente. Mantener explícita la diferencia entre confirmado, propuesto, por validar y pendiente de decisión.

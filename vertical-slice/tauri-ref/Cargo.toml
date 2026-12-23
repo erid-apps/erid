@@ -1,0 +1,16 @@
+[package]
+name = "erid-tauri-ref"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+publish = false
+
+[build-dependencies]
+tauri-build = "=2.8.1"
+
+[dependencies]
+tauri = { version = "=2.13.1", features = ["custom-protocol"] }
+
+# Lo demás, como viene en release; solo se quitan los símbolos, igual que en el binario nativo.
+[profile.release]
+strip = true

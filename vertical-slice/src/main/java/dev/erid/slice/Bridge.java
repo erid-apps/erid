@@ -13,19 +13,26 @@ final class Bridge {
 
   /** Solo se puede invocar lo registrado aquí. */
   private static final Map<String, Function<List<String>, String>> COMMANDS = Map.of(
+      "ready", _ -> ready(),
       "greet", args -> "Hola, " + args.getFirst() + ", desde Java " + Runtime.version().feature(),
       "divide", Bridge::divide,
       "slow", Bridge::slow);
 
   private Bridge() {}
 
-  static void install(Webview view) {
+  /** onReady se ejecuta cuando la interfaz ha pintado su primer fotograma. */
+  static void install(Webview view, Runnable onReady) {
     view.bind("eridInvoke", json -> {
       var request = Json.stringArray(json);
       var id = request.get(0);
       var command = request.get(1);
       var args = request.subList(2, request.size());
-      Thread.ofVirtual().start(() -> run(view, id, command, args));
+      Thread.ofVirtual().start(() -> {
+        run(view, id, command, args);
+        if (command.equals("ready")) {
+          onReady.run();
+        }
+      });
       return "null";
     });
   }
@@ -44,6 +51,13 @@ final class Bridge {
       value = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
     }
     view.eval("window.__eridSettle(" + Json.quote(id) + "," + ok + "," + Json.quote(value) + ")");
+  }
+
+  /** La interfaz avisa de su primer fotograma; scripts/measure.py cronometra hasta esta línea. */
+  private static String ready() {
+    System.out.println("READY");
+    System.out.flush();
+    return "";
   }
 
   private static String divide(List<String> args) {

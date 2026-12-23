@@ -18,10 +18,7 @@ public final class Main {
         .redirectConsole(true)
         .build();
     try (view) {
-      Bridge.install(view);
-      if (selfTest) {
-        SelfTest.install(view);
-      }
+      Bridge.install(view, selfTest ? () -> SelfTest.run(view) : () -> {});
       view.setHTML(page());
       view.run();
     }

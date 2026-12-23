@@ -27,6 +27,9 @@
     <!-- Los assets compilados por Vite viajan dentro del jar y del binario. -->
     <resources>
       <resource>
+        <directory>src/main/resources</directory>
+      </resource>
+      <resource>
         <directory>frontend/dist</directory>
         <targetPath>web</targetPath>
       </resource>
@@ -87,7 +90,14 @@
               <mainClass>${mainClass}</mainClass>
               <buildArgs>
                 <buildArg>--enable-native-access=ALL-UNNAMED</buildArg>
-                <buildArg>-H:IncludeResources=web/.*</buildArg>
+                <!-- GtkWebView.run() usa Arena.ofShared(), desactivado por defecto en native-image. -->
+                <buildArg>-H:+UnlockExperimentalVMOptions</buildArg>
+                <buildArg>-H:+SharedArenaSupport</buildArg>
+                <!-- La metadata de Avaje 1.0-RC1 no la acepta GraalVM 25.0.2 (structs como lista).
+                     Se excluye y se sustituye por la copia corregida de src/main/resources. -->
+                <buildArg>--exclude-config</buildArg>
+                <buildArg>.*avaje-webview.*\.jar</buildArg>
+                <buildArg>/META-INF/native-image/.*</buildArg>
               </buildArgs>
             </configuration>
           </plugin>

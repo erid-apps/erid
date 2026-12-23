@@ -21,6 +21,7 @@ function Call({ id, label, run }: { id: string; label: string; run: () => Promis
 function App() {
   const [ticks, setTicks] = useState(0);
   useEffect(() => {
+    requestAnimationFrame(() => void invoke("ready"));
     const timer = setInterval(() => setTicks((n) => n + 1), 100);
     return () => clearInterval(timer);
   }, []);

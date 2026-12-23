@@ -1,0 +1,10 @@
+{
+  "resources": [
+    {
+      "glob": "web/index.html"
+    },
+    {
+      "glob": "selftest.js"
+    }
+  ]
+}
