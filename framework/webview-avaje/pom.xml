@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>dev.erid</groupId>
+    <artifactId>erid-parent</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+  </parent>
+  <artifactId>webview-avaje</artifactId>
+
+  <dependencies>
+    <dependency>
+      <groupId>dev.erid</groupId>
+      <artifactId>webview-api</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>io.avaje.webview</groupId>
+      <artifactId>avaje-webview</artifactId>
+      <version>1.0-RC1</version>
+    </dependency>
+  </dependencies>
+</project>

@@ -1,6 +1,6 @@
 # Propuesta: `webview-api` para Erid v0.1
 
-**Estado:** aprobada (23-12-2026). Pendiente de implementar; las interfaces compilan con `javac --release 25`.
+**Estado:** aprobada (23-12-2026) e implementada para Linux en `framework/` (ver «Implementación»).
 **Base:** ADR 0002 y `PROJECT_TRUTH.md` 3.8.
 
 ## Módulos
@@ -268,6 +268,18 @@ export function ready(): void; // llamar después de registrar los on(...)
 3. **Una sola ventana** en la v0.1.
 4. **Los eventos anteriores a `ready()` se guardan en cola** y se entregan cuando la interfaz llama a `ready()`.
 
+## Implementación
+
+Código en `framework/` (`webview-api`, `webview-avaje`, `webview-demo`, SDK en `framework/js/erid.ts`). Autoprueba: `./vertical-slice/env.sh framework/run-tests.sh`, 19 comprobaciones que pasan en JVM y Native Image.
+
+- El build de cada aplicación debe pasar a `native-image` `--exclude-config .*avaje-webview.*\.jar /META-INF/native-image/.*`: GraalVM no admite esa opción desde una biblioteca. Dejará de hacer falta cuando Avaje corrija su metadata.
+- `onReady` se invoca en cada llamada a `ready()`, también tras recargar la página.
+- Solo se navega dentro de `erid://localhost/`. Quedan bloqueados también los marcos ajenos, `about:srcdoc` incluido, y las ventanas nuevas.
+- El bloqueo es de navegación: `fetch`, imágenes o scripts externos siguen permitidos mientras no haya CSP.
+- La cola de eventos previa a `ready()` no tiene límite.
+- Sin probar: cierre por el usuario (`onCloseRequested`), recarga de la página y `setTitle`.
+- Maven se usa aquí por continuidad con el slice; el build del repositorio sigue pendiente (`PROJECT_TRUTH.md` 12.2).
+
 ## Fuera de la v0.1
 
 CSP, rangos HTTP, varias ventanas, menús, diálogos, cancelación y plazos de comandos, y permisos por comando.
@@ -276,4 +288,3 @@ CSP, rangos HTTP, varias ventanas, menús, diálogos, cancelación y plazos de c
 
 - Un origen con el identificador como host (`erid://<appId>/`), que aislaría los datos también por origen.
 - macOS y Windows (ADR 0002).
-- El bloqueo de navegación y los marcos embebidos con el puente de Avaje.

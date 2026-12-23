@@ -1,0 +1,106 @@
+package dev.erid.webview.avaje;
+
+import dev.erid.webview.Window;
+import io.avaje.webview.Webview;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Predicate;
+
+/**
+ * Los envíos a JavaScript pasan por una cola propia: {@code dispatch} de Avaje ejecuta al momento
+ * si ya está en el hilo de la interfaz y podría adelantarse a envíos anteriores.
+ */
+final class AvajeWindow implements Window {
+
+  private final Webview view;
+  private final ArrayDeque<String> outbox = new ArrayDeque<>();
+  private final List<String> waitingForReady = new ArrayList<>();
+  private boolean ready;
+  private boolean closed;
+
+  AvajeWindow(Webview view) {
+    this.view = view;
+  }
+
+  @Override
+  public synchronized void emit(String event, String json) {
+    var script = script("event", event, json);
+    if (ready) {
+      send(script);
+    } else if (!closed) {
+      waitingForReady.add(script);
+    }
+  }
+
+  @Override
+  public synchronized void setTitle(String title) {
+    if (!closed) {
+      view.dispatch(() -> view.setTitle(title));
+    }
+  }
+
+  @Override
+  public synchronized void close() {
+    if (!closed) {
+      closed = true;
+      view.dispatch(view::close);
+    }
+  }
+
+  /** Respuesta a una llamada: no espera a ready(). */
+  void reply(String... parts) {
+    send(script(parts));
+  }
+
+  synchronized void pageLoading() {
+    ready = false;
+  }
+
+  synchronized void pageReady() {
+    ready = true;
+    waitingForReady.forEach(this::send);
+    waitingForReady.clear();
+  }
+
+  boolean allowClose(Predicate<Window> check) {
+    boolean allowed = check.test(this);
+    if (allowed) {
+      markClosed();
+    }
+    return allowed;
+  }
+
+  synchronized void markClosed() {
+    closed = true;
+  }
+
+  /** Cada dato viaja como cadena escapada; el SDK la interpreta, nunca se ejecuta como código. */
+  private static String script(String... parts) {
+    var out = new StringBuilder("window.__eridReceive(");
+    for (var part : parts) {
+      out.append(Json.quote(part)).append(',');
+    }
+    return out.append(')').toString();
+  }
+
+  private synchronized void send(String script) {
+    if (!closed) {
+      outbox.add(script);
+      view.dispatch(this::drain);
+    }
+  }
+
+  private void drain() {
+    while (true) {
+      String script;
+      synchronized (this) {
+        script = closed ? null : outbox.poll();
+      }
+      if (script == null) {
+        return;
+      }
+      view.eval(script);
+    }
+  }
+}

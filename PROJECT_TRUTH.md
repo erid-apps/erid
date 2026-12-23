@@ -26,7 +26,7 @@ Este archivo concentra exclusivamente el contexto del proyecto para poder contin
 1. Leer este documento antes de recomendar arquitectura, generar código o proponer cambios de alcance.
 2. No presentar una propuesta como decisión aprobada.
 3. No inventar el nombre del proyecto, del comando CLI, versiones, métricas, compatibilidad o funcionalidades.
-4. Existen el repositorio `erid`, el [ADR 0001](docs/adr/0001-close-tuf-poc-and-prioritize-core-mvp.md) y los prototipos archivados de la PoC TUF (`prototypes/tuf-compare/`), que son experimentales y no forman parte del producto. El slice experimental está en `vertical-slice/` (evidencia en 3.8). Hay una primera comparación mínima frente a Tauri 2 (3.8). Todavía no hay código del framework: no darlo por hecho.
+4. Existen el repositorio `erid`, el [ADR 0001](docs/adr/0001-close-tuf-poc-and-prioritize-core-mvp.md) y los prototipos archivados de la PoC TUF (`prototypes/tuf-compare/`), que son experimentales y no forman parte del producto. El slice experimental está en `vertical-slice/` (evidencia en 3.8). Hay una primera comparación mínima frente a Tauri 2 (3.8). Existe código inicial del framework en `framework/`, solo para Linux (3.8, «Código inicial del framework»): no dar por hecho nada que no esté allí.
 5. Mantener el requisito de bajo consumo como criterio central. Una implementación que simplemente funcione no demuestra que cumpla el propósito.
 6. Priorizar entregas verticales pequeñas y verificables. El proyecto corre riesgo de abandono si la primera versión útil se prolonga más de un año.
 7. Verificar documentación primaria y versiones actuales antes de modificar decisiones técnicas dependientes de versiones.
@@ -315,6 +315,22 @@ El slice dejó de usar `about:blank`: carga `erid://localhost/index.html` desde 
 - En Windows (WebView2) no se ha investigado.
 
 **Límites actuales:** cada asset se carga entero en memoria; sin rangos HTTP; sin CSP; lista corta de tipos MIME. No se probó el flujo de desarrollo con el servidor de Vite.
+
+### Código inicial del framework (`framework/`)
+
+Implementa el diseño aprobado en [`docs/design/webview-api.md`](docs/design/webview-api.md): `webview-api` (sin dependencias ni tipos de Avaje), `webview-avaje` (adaptador para Linux), `webview-demo` y el SDK `framework/js/erid.ts`.
+
+Las 19 comprobaciones de `framework/run-tests.sh` pasan en JVM y Native Image, sin puertos a la escucha en ejecución normal. Entre ellas: cola de eventos previa a `ready()`, orden de los eventos Java → JS, bloqueo de navegación externa (incluidos `iframe`, `window.open`, formularios y `meta refresh`, contra un servidor local que cuenta peticiones) y `CommandException` frente a `internal`. Al quitar el bloqueo o la cola, las pruebas fallan.
+
+**Requisito para cada aplicación:** pasar a `native-image` `--exclude-config .*avaje-webview.*\.jar /META-INF/native-image/.*` hasta que Avaje corrija su metadata; GraalVM no admite esa opción desde una biblioteca.
+
+**Límites actuales:**
+
+- Sin CSP: `fetch`, imágenes y scripts externos siguen permitidos.
+- Sin probar: `onCloseRequested`, recarga de página y `setTitle`.
+- La cola previa a `ready()` no tiene límite.
+- Los assets se cargan enteros en memoria.
+- Arranque y memoria sin volver a medir con esta estructura.
 
 ### Distribución
 
@@ -2863,7 +2879,7 @@ Fuentes consultadas para esta versión del documento. Las páginas de versiones 
 
 # 15. Resumen ejecutivo para retomar el proyecto
 
-**Estado actual (23-12-2026, ADR 0001):** el proyecto es **Erid**. La CLI, el instalador y TUF (bloque 7) pasan a Fase 2. La Fase 1 es un vertical slice en Linux con Java 25, Avaje Webview y React/Vite; ya funciona en JVM y Native Image y se ha comparado con Tauri 2, que sale mejor en arranque, memoria y tamaño (3.8). En Linux ya carga los assets con origen propio `erid://localhost`. El [ADR 0002](docs/adr/0002-avaje-webview-adoption-and-upstream-strategy.md), en estado «Propuesto», cierra la exploración arquitectónica; lo siguiente es diseñar la API pública y la arquitectura de la v0.1.
+**Estado actual (23-12-2026, ADR 0001):** el proyecto es **Erid**. La CLI, el instalador y TUF (bloque 7) pasan a Fase 2. La Fase 1 es un vertical slice en Linux con Java 25, Avaje Webview y React/Vite; ya funciona en JVM y Native Image y se ha comparado con Tauri 2, que sale mejor en arranque, memoria y tamaño (3.8). En Linux ya carga los assets con origen propio `erid://localhost`. El [ADR 0002](docs/adr/0002-avaje-webview-adoption-and-upstream-strategy.md), en estado «Propuesto», cierra la exploración arquitectónica; la API de la v0.1 (`docs/design/webview-api.md`) está aprobada y tiene una primera implementación para Linux en `framework/` (3.8).
 
 La idea es un framework open source de escritorio con **Java local como backend y frontend web**, inspirado en Tauri por su consumo contenido y uso del WebView del sistema.
 
@@ -2923,5 +2939,6 @@ La primera meta no es implementar todo Tauri. Es demostrar una aplicación React
 | 23-12-2026 | Se actualiza 3.8 con la comparación Erid nativo / Erid JVM / Tauri 2: Tauri sale mejor en arranque, PSS, tamaño del binario y recompilación; Erid en compilación limpia. Se registra el reparto orientativo de la diferencia del proceso principal. | Evidencia registrada; sin cambios de decisión |
 | 23-12-2026 | Se añade a 3.8 el origen propio `erid://localhost` en Linux (antes `about:blank`), el requisito de un identificador por aplicación, la evidencia sobre Avaje y los límites actuales; referencias en 3.7, 12.1, 12.2 y 15. | Evidencia registrada; Avaje y protocolo multiplataforma sin decidir |
 | 23-12-2026 | Se redacta el ADR 0002 sobre Avaje Webview y la contribución aguas arriba, y se enlaza desde 3.5, 12.2 y 15. | Propuesto; incidencia y PR sin abrir; macOS y Windows sin validar |
+| 23-12-2026 | Se aprueba el diseño de `webview-api` y se implementa en `framework/`; 19 comprobaciones en JVM y Native Image. Se registran el requisito de `--exclude-config` y los límites actuales en 0, 3.8 y 15. | Código inicial; macOS y Windows sin soporte |
 
 **Regla de mantenimiento:** cada cambio de alcance, decisión aprobada, propuesta relevante o evidencia que modifique el diseño debe registrarse aquí y en la sección correspondiente. Mantener explícita la diferencia entre confirmado, propuesto, por validar y pendiente de decisión.
