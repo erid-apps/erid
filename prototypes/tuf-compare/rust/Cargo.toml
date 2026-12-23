@@ -1,0 +1,19 @@
+[package]
+name = "tuf-rust"
+version = "0.0.0"
+edition = "2021"
+rust-version = "1.89"
+publish = false
+
+[dependencies]
+jiff = "1.0"
+reqwest = "0.13"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0.157"
+sigstore-crypto = "=0.18.0"
+sigstore-tuf = "=0.18.0"
+sigstore-types = "=0.18.0"
+tokio = { version = "1", features = ["rt", "macros", "signal", "time"] }
+
+[profile.release]
+strip = true

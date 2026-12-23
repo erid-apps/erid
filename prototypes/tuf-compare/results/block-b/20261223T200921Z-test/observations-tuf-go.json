@@ -1,0 +1,78 @@
+{
+  "403 on next root": {
+    "exit": 30,
+    "error": {
+      "code": "http",
+      "message": "failed to download http://127.0.0.1:37939/metadata/2.root.json, http status code: 403"
+    },
+    "root_version": null
+  },
+  "delegated role missing from snapshot": {
+    "exit": 13,
+    "error": {
+      "code": "metadata",
+      "message": "role first not found in snapshot"
+    },
+    "root_version": null
+  },
+  "rotations=1 run=1": {
+    "exit": 0,
+    "error": null,
+    "root_version": 2
+  },
+  "rotations=1 run=2": {
+    "exit": 0,
+    "error": null,
+    "root_version": 2
+  },
+  "rotations=31 run=1": {
+    "exit": 0,
+    "error": null,
+    "root_version": 32
+  },
+  "rotations=31 run=2": {
+    "exit": 0,
+    "error": null,
+    "root_version": 32
+  },
+  "rotations=32 run=1": {
+    "exit": 0,
+    "error": null,
+    "root_version": 33
+  },
+  "rotations=32 run=2": {
+    "exit": 0,
+    "error": null,
+    "root_version": 33
+  },
+  "rotations=33 run=1": {
+    "exit": 0,
+    "error": null,
+    "root_version": 34
+  },
+  "rotations=33 run=2": {
+    "exit": 0,
+    "error": null,
+    "root_version": 34
+  },
+  "rotations=256 run=1": {
+    "exit": 0,
+    "error": null,
+    "root_version": 257
+  },
+  "rotations=256 run=2": {
+    "exit": 0,
+    "error": null,
+    "root_version": 257
+  },
+  "rotations=257 run=1": {
+    "exit": 0,
+    "error": null,
+    "root_version": 257
+  },
+  "rotations=257 run=2": {
+    "exit": 0,
+    "error": null,
+    "root_version": 258
+  }
+}

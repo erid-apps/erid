@@ -1,0 +1,199 @@
+{
+  "cache dev.json empty": {
+    "exit": 0,
+    "code": null,
+    "message": null,
+    "activated": true
+  },
+  "cache dev.json not_json": {
+    "exit": 0,
+    "code": null,
+    "message": null,
+    "activated": true
+  },
+  "cache dev.json tampered": {
+    "exit": 0,
+    "code": null,
+    "message": null,
+    "activated": true
+  },
+  "cache dev.json truncated": {
+    "exit": 0,
+    "code": null,
+    "message": null,
+    "activated": true
+  },
+  "cache root.json empty": {
+    "exit": 0,
+    "code": null,
+    "message": null,
+    "activated": true
+  },
+  "cache root.json not_json": {
+    "exit": 0,
+    "code": null,
+    "message": null,
+    "activated": true
+  },
+  "cache root.json tampered": {
+    "exit": 0,
+    "code": null,
+    "message": null,
+    "activated": true
+  },
+  "cache root.json truncated": {
+    "exit": 0,
+    "code": null,
+    "message": null,
+    "activated": true
+  },
+  "cache snapshot.json empty": {
+    "exit": 0,
+    "code": null,
+    "message": null,
+    "activated": true
+  },
+  "cache snapshot.json not_json": {
+    "exit": 0,
+    "code": null,
+    "message": null,
+    "activated": true
+  },
+  "cache snapshot.json tampered": {
+    "exit": 0,
+    "code": null,
+    "message": null,
+    "activated": true
+  },
+  "cache snapshot.json truncated": {
+    "exit": 0,
+    "code": null,
+    "message": null,
+    "activated": true
+  },
+  "cache targets.json empty": {
+    "exit": 0,
+    "code": null,
+    "message": null,
+    "activated": true
+  },
+  "cache targets.json not_json": {
+    "exit": 0,
+    "code": null,
+    "message": null,
+    "activated": true
+  },
+  "cache targets.json tampered": {
+    "exit": 0,
+    "code": null,
+    "message": null,
+    "activated": true
+  },
+  "cache targets.json truncated": {
+    "exit": 0,
+    "code": null,
+    "message": null,
+    "activated": true
+  },
+  "cache timestamp.json empty": {
+    "exit": 0,
+    "code": null,
+    "message": null,
+    "activated": true
+  },
+  "cache timestamp.json not_json": {
+    "exit": 0,
+    "code": null,
+    "message": null,
+    "activated": true
+  },
+  "cache timestamp.json tampered": {
+    "exit": 0,
+    "code": null,
+    "message": null,
+    "activated": true
+  },
+  "cache timestamp.json truncated": {
+    "exit": 0,
+    "code": null,
+    "message": null,
+    "activated": true
+  },
+  "T2 garbage in active": {
+    "refresh_exit": 0,
+    "active_after_refresh": "garbage\n"
+  },
+  "T2 symlinked .part": {
+    "exit": 0,
+    "code": null,
+    "message": null,
+    "activated": true,
+    "victim_size": 12,
+    "victim_modified": false
+  },
+  "T1 deleted cache + old timestamp": {
+    "exit": 0,
+    "code": null,
+    "message": null,
+    "activated": true,
+    "old_version_activated": true
+  },
+  "T1 planted root + hostile repository": {
+    "exit": 10,
+    "code": "signature",
+    "message": "unsigned metadata error: Verifying timestamp failed, not enough signatures, got 0, want 1",
+    "activated": false,
+    "hostile_content_activated": false
+  },
+  "T1 planted root + legitimate repository": {
+    "exit": 0,
+    "code": null,
+    "message": null,
+    "activated": true
+  },
+  "new pinned root not chained to cache": {
+    "exit": 0,
+    "code": null,
+    "message": null,
+    "activated": true
+  },
+  "Content-Encoding gzip on metadata": {
+    "exit": 0,
+    "code": null,
+    "message": null,
+    "activated": true
+  },
+  "redirect on metadata": {
+    "exit": 0,
+    "code": null,
+    "message": null,
+    "activated": true,
+    "followed": true
+  },
+  "proxy 407": {
+    "exit": 30,
+    "code": "http",
+    "message": "failed to download http://repo.test:35611/metadata/2.root.json, http status code: 407",
+    "activated": false
+  },
+  "directory in place of .part": {
+    "exit": 40,
+    "code": "disk",
+    "message": "remove /proc/self/fd/8/b8f1d43fd4ca575fd6582724c66301cb189d93faf68add927afdd221eabb7c00.part: directory not empty",
+    "activated": false
+  },
+  "targets rollback, interrupted refresh=True": {
+    "exit": 12,
+    "code": "rollback",
+    "message": "bad version number error: expected targets.json version 1, got 2",
+    "activated": false,
+    "old_version_activated": false
+  },
+  "targets rollback, interrupted refresh=False": {
+    "exit": 12,
+    "code": "rollback",
+    "message": "bad version number error: expected targets.json version 1, got 2",
+    "activated": false,
+    "old_version_activated": false
+  }
+}

@@ -1,0 +1,15 @@
+# Nix
+result
+result-*
+.direnv/
+
+# Vertical slice caches y builds
+vertical-slice/.cache/
+vertical-slice/target/
+vertical-slice/frontend/node_modules/
+vertical-slice/frontend/dist/
+
+# Genéricos
+*.log
+.DS_Store
+

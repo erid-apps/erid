@@ -1,0 +1,199 @@
+{
+  "cache dev.json empty": {
+    "exit": 0,
+    "code": null,
+    "message": null,
+    "activated": true
+  },
+  "cache dev.json not_json": {
+    "exit": 0,
+    "code": null,
+    "message": null,
+    "activated": true
+  },
+  "cache dev.json tampered": {
+    "exit": 0,
+    "code": null,
+    "message": null,
+    "activated": true
+  },
+  "cache dev.json truncated": {
+    "exit": 0,
+    "code": null,
+    "message": null,
+    "activated": true
+  },
+  "cache root.json empty": {
+    "exit": 13,
+    "code": "metadata",
+    "message": "no initial trusted root metadata or remote URL provided",
+    "activated": false
+  },
+  "cache root.json not_json": {
+    "exit": 13,
+    "code": "metadata",
+    "message": "invalid character 'o' in literal null (expecting 'u')",
+    "activated": false
+  },
+  "cache root.json tampered": {
+    "exit": 10,
+    "code": "signature",
+    "message": "unsigned metadata error: Verifying root failed, not enough signatures, got 0, want 1",
+    "activated": false
+  },
+  "cache root.json truncated": {
+    "exit": 13,
+    "code": "metadata",
+    "message": "unexpected end of JSON input",
+    "activated": false
+  },
+  "cache snapshot.json empty": {
+    "exit": 0,
+    "code": null,
+    "message": null,
+    "activated": true
+  },
+  "cache snapshot.json not_json": {
+    "exit": 0,
+    "code": null,
+    "message": null,
+    "activated": true
+  },
+  "cache snapshot.json tampered": {
+    "exit": 0,
+    "code": null,
+    "message": null,
+    "activated": true
+  },
+  "cache snapshot.json truncated": {
+    "exit": 0,
+    "code": null,
+    "message": null,
+    "activated": true
+  },
+  "cache targets.json empty": {
+    "exit": 0,
+    "code": null,
+    "message": null,
+    "activated": true
+  },
+  "cache targets.json not_json": {
+    "exit": 0,
+    "code": null,
+    "message": null,
+    "activated": true
+  },
+  "cache targets.json tampered": {
+    "exit": 0,
+    "code": null,
+    "message": null,
+    "activated": true
+  },
+  "cache targets.json truncated": {
+    "exit": 0,
+    "code": null,
+    "message": null,
+    "activated": true
+  },
+  "cache timestamp.json empty": {
+    "exit": 0,
+    "code": null,
+    "message": null,
+    "activated": true
+  },
+  "cache timestamp.json not_json": {
+    "exit": 0,
+    "code": null,
+    "message": null,
+    "activated": true
+  },
+  "cache timestamp.json tampered": {
+    "exit": 0,
+    "code": null,
+    "message": null,
+    "activated": true
+  },
+  "cache timestamp.json truncated": {
+    "exit": 0,
+    "code": null,
+    "message": null,
+    "activated": true
+  },
+  "T2 garbage in active": {
+    "refresh_exit": 0,
+    "active_after_refresh": "garbage\n"
+  },
+  "T2 symlinked .part": {
+    "exit": 20,
+    "code": "integrity",
+    "message": "sha256 mismatch",
+    "activated": false,
+    "victim_size": 1048576,
+    "victim_modified": true
+  },
+  "T1 deleted cache + old timestamp": {
+    "exit": 0,
+    "code": null,
+    "message": null,
+    "activated": true,
+    "old_version_activated": true
+  },
+  "T1 planted root + hostile repository": {
+    "exit": 0,
+    "code": null,
+    "message": null,
+    "activated": true,
+    "hostile_content_activated": true
+  },
+  "T1 planted root + legitimate repository": {
+    "exit": 10,
+    "code": "signature",
+    "message": "unsigned metadata error: Verifying timestamp failed, not enough signatures, got 0, want 1",
+    "activated": false
+  },
+  "new pinned root not chained to cache": {
+    "exit": 10,
+    "code": "signature",
+    "message": "unsigned metadata error: Verifying root failed, not enough signatures, got 0, want 1",
+    "activated": false
+  },
+  "Content-Encoding gzip on metadata": {
+    "exit": 0,
+    "code": null,
+    "message": null,
+    "activated": true
+  },
+  "redirect on metadata": {
+    "exit": 0,
+    "code": null,
+    "message": null,
+    "activated": true,
+    "followed": true
+  },
+  "proxy 407": {
+    "exit": 30,
+    "code": "http",
+    "message": "failed to download http://repo.test:45327/metadata/2.root.json, http status code: 407",
+    "activated": false
+  },
+  "directory in place of .part": {
+    "exit": 30,
+    "code": "network",
+    "message": "remove /tmp/claude-1000/s/619941264609/scratchpad/t/tmp4eayjxop/state/partial/f3cb815d8852b9b377af2d5fd51c24498f3ba61b03ebc7f74ea1d9852842183b.part: directory not empty",
+    "activated": false
+  },
+  "targets rollback, interrupted refresh=True": {
+    "exit": 12,
+    "code": "rollback",
+    "message": "bad version number error: expected targets.json version 1, got 2",
+    "activated": false,
+    "old_version_activated": false
+  },
+  "targets rollback, interrupted refresh=False": {
+    "exit": 12,
+    "code": "rollback",
+    "message": "bad version number error: expected targets.json version 1, got 2",
+    "activated": false,
+    "old_version_activated": false
+  }
+}

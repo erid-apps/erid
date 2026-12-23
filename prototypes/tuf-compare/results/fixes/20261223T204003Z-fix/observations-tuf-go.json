@@ -1,0 +1,11 @@
+{
+  "hard link race on resume: victim modified": "42/100",
+  "stress hard links exit codes": {
+    "40": 10,
+    "20": 5
+  },
+  "stress symlinks exit codes": {
+    "40": 93,
+    "20": 7
+  }
+}

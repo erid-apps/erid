@@ -1,0 +1,55 @@
+{
+  "connect, download (limit 10 s)": {
+    "seconds": 10.5,
+    "exit": 30,
+    "code": "network",
+    "message": "Get \"http://127.0.0.1:33701/targets/tools/01dc57ae900174c9ab4e533f733887b1f5ef2b2253e36ba25ba5560c71f303c1.a.bin\": dial tcp 127.0.0.1:33701: i/o timeout",
+    "download_seconds": 10.0
+  },
+  "connect, refresh": {
+    "seconds": 30.0,
+    "exit": 30,
+    "code": "network",
+    "message": "Get \"http://127.0.0.1:35039/metadata/2.root.json\": dial tcp 127.0.0.1:35039: i/o timeout",
+    "download_seconds": 0.0
+  },
+  "idle before headers (limit 30 s)": {
+    "seconds": 30.1,
+    "exit": 30,
+    "code": "network",
+    "message": "Get \"http://127.0.0.1:45137/targets/tools/7f6bf8ac9d7f751804de2734ded0a888b0f20f39d526b1caba8aab2a27b31b7c.a.bin\": net/http: timeout awaiting response headers",
+    "download_seconds": 30.0
+  },
+  "idle during body (limit 30 s)": {
+    "seconds": 30.1,
+    "exit": 30,
+    "code": "network",
+    "message": "context canceled",
+    "download_seconds": 30.0
+  },
+  "refresh total (limit 120 s)": {
+    "seconds": 120.0,
+    "exit": 30,
+    "code": "network",
+    "message": "Get \"http://127.0.0.1:43669/metadata/1.targets.json\": context deadline exceeded",
+    "download_seconds": 0.0
+  },
+  "one stalled metadata response": {
+    "seconds": 120.0,
+    "exit": 30,
+    "code": "network",
+    "message": "context deadline exceeded",
+    "download_seconds": 0.0
+  },
+  "36 s download with 12 s gaps": {
+    "seconds": 36.2,
+    "exit": 0,
+    "code": null,
+    "message": null,
+    "download_seconds": 36.0
+  },
+  "125 s waiting for metadata lock": {
+    "still_waiting_at_125s": true,
+    "exit": 0
+  }
+}
