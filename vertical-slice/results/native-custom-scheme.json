@@ -1,0 +1,314 @@
+{
+  "mode": "native",
+  "utc": "2026-12-23T22:17:10Z",
+  "kernel": "6.18.57",
+  "self_test_exit_codes": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+  ],
+  "self_test_output": [
+    "READY",
+    "OK    promesa resuelta -> Hola, Erid, desde Java 25",
+    "OK    caracteres especiales -> Hola, ñandú 世界 \"comillas\" \\ </script>, desde Java 25",
+    "OK    error de Java -> no se puede dividir entre cero",
+    "OK    comando no registrado -> comando no registrado: borrarTodo",
+    "OK    interfaz viva durante 1 s de Java -> 10 ticks",
+    "OK    origen propio -> erid://localhost/index.html, seguro=true",
+    "OK    módulos separados -> index-pxp2DL6Y.js + módulo cargado aparte",
+    "OK    fetch de un asset -> Erid",
+    "OK    fuera de web/ no se sirve -> 404, 404, 404",
+    "OK    localStorage -> arranque n.º 3"
+  ],
+  "ready_ms": {
+    "median": 623.0,
+    "min": 604.7,
+    "max": 641.3
+  },
+  "rss_mib": {
+    "median": 606.4,
+    "min": 605.5,
+    "max": 609.4
+  },
+  "pss_mib": {
+    "median": 328.1,
+    "min": 327.2,
+    "max": 331.0
+  },
+  "pss_by_process_mib": {
+    "main": {
+      "median": 159.1,
+      "min": 159.1,
+      "max": 159.2
+    },
+    "WebKitWebProces": {
+      "median": 126.4,
+      "min": 125.7,
+      "max": 129.3
+    },
+    "WebKitNetworkPr": {
+      "median": 39.1,
+      "min": 39.1,
+      "max": 39.2
+    },
+    "bwrap": {
+      "median": 1.5,
+      "min": 1.5,
+      "max": 1.5
+    },
+    "xdg-dbus-proxy": {
+      "median": 1.8,
+      "min": 1.8,
+      "max": 1.8
+    }
+  },
+  "unreadable_processes": 0,
+  "listening_ports": [
+    0,
+    0,
+    0,
+    0,
+    0
+  ],
+  "idle_runs": [
+    {
+      "processes": [
+        {
+          "name": "erid-slice",
+          "rss_mib": 268.2,
+          "pss_mib": 159.1
+        },
+        {
+          "name": "bwrap",
+          "rss_mib": 2.3,
+          "pss_mib": 0.4
+        },
+        {
+          "name": "bwrap",
+          "rss_mib": 1.6,
+          "pss_mib": 0.4
+        },
+        {
+          "name": "WebKitWebProces",
+          "rss_mib": 226.1,
+          "pss_mib": 125.7
+        },
+        {
+          "name": "bwrap",
+          "rss_mib": 2.3,
+          "pss_mib": 0.4
+        },
+        {
+          "name": "bwrap",
+          "rss_mib": 1.6,
+          "pss_mib": 0.3
+        },
+        {
+          "name": "xdg-dbus-proxy",
+          "rss_mib": 6.3,
+          "pss_mib": 1.8
+        },
+        {
+          "name": "WebKitNetworkPr",
+          "rss_mib": 97.1,
+          "pss_mib": 39.1
+        }
+      ],
+      "listening_ports": 0,
+      "rss_mib": 605.5,
+      "pss_mib": 327.2
+    },
+    {
+      "processes": [
+        {
+          "name": "erid-slice",
+          "rss_mib": 268.4,
+          "pss_mib": 159.2
+        },
+        {
+          "name": "bwrap",
+          "rss_mib": 2.3,
+          "pss_mib": 0.4
+        },
+        {
+          "name": "bwrap",
+          "rss_mib": 1.6,
+          "pss_mib": 0.4
+        },
+        {
+          "name": "WebKitWebProces",
+          "rss_mib": 229.8,
+          "pss_mib": 129.3
+        },
+        {
+          "name": "bwrap",
+          "rss_mib": 2.3,
+          "pss_mib": 0.4
+        },
+        {
+          "name": "bwrap",
+          "rss_mib": 1.6,
+          "pss_mib": 0.3
+        },
+        {
+          "name": "xdg-dbus-proxy",
+          "rss_mib": 6.3,
+          "pss_mib": 1.8
+        },
+        {
+          "name": "WebKitNetworkPr",
+          "rss_mib": 97.1,
+          "pss_mib": 39.2
+        }
+      ],
+      "listening_ports": 0,
+      "rss_mib": 609.4,
+      "pss_mib": 331.0
+    },
+    {
+      "processes": [
+        {
+          "name": "erid-slice",
+          "rss_mib": 268.4,
+          "pss_mib": 159.2
+        },
+        {
+          "name": "bwrap",
+          "rss_mib": 2.3,
+          "pss_mib": 0.4
+        },
+        {
+          "name": "bwrap",
+          "rss_mib": 1.6,
+          "pss_mib": 0.4
+        },
+        {
+          "name": "WebKitWebProces",
+          "rss_mib": 226.8,
+          "pss_mib": 126.4
+        },
+        {
+          "name": "bwrap",
+          "rss_mib": 2.3,
+          "pss_mib": 0.4
+        },
+        {
+          "name": "bwrap",
+          "rss_mib": 1.6,
+          "pss_mib": 0.3
+        },
+        {
+          "name": "xdg-dbus-proxy",
+          "rss_mib": 6.3,
+          "pss_mib": 1.8
+        },
+        {
+          "name": "WebKitNetworkPr",
+          "rss_mib": 97.1,
+          "pss_mib": 39.2
+        }
+      ],
+      "listening_ports": 0,
+      "rss_mib": 606.4,
+      "pss_mib": 328.1
+    },
+    {
+      "processes": [
+        {
+          "name": "erid-slice",
+          "rss_mib": 268.2,
+          "pss_mib": 159.1
+        },
+        {
+          "name": "bwrap",
+          "rss_mib": 2.3,
+          "pss_mib": 0.4
+        },
+        {
+          "name": "bwrap",
+          "rss_mib": 1.6,
+          "pss_mib": 0.4
+        },
+        {
+          "name": "WebKitWebProces",
+          "rss_mib": 227.0,
+          "pss_mib": 126.6
+        },
+        {
+          "name": "bwrap",
+          "rss_mib": 2.3,
+          "pss_mib": 0.4
+        },
+        {
+          "name": "bwrap",
+          "rss_mib": 1.6,
+          "pss_mib": 0.3
+        },
+        {
+          "name": "xdg-dbus-proxy",
+          "rss_mib": 6.3,
+          "pss_mib": 1.8
+        },
+        {
+          "name": "WebKitNetworkPr",
+          "rss_mib": 97.1,
+          "pss_mib": 39.1
+        }
+      ],
+      "listening_ports": 0,
+      "rss_mib": 606.4,
+      "pss_mib": 328.1
+    },
+    {
+      "processes": [
+        {
+          "name": "erid-slice",
+          "rss_mib": 268.2,
+          "pss_mib": 159.1
+        },
+        {
+          "name": "bwrap",
+          "rss_mib": 2.3,
+          "pss_mib": 0.4
+        },
+        {
+          "name": "bwrap",
+          "rss_mib": 1.6,
+          "pss_mib": 0.4
+        },
+        {
+          "name": "WebKitWebProces",
+          "rss_mib": 226.8,
+          "pss_mib": 126.4
+        },
+        {
+          "name": "bwrap",
+          "rss_mib": 2.3,
+          "pss_mib": 0.4
+        },
+        {
+          "name": "bwrap",
+          "rss_mib": 1.6,
+          "pss_mib": 0.3
+        },
+        {
+          "name": "xdg-dbus-proxy",
+          "rss_mib": 6.3,
+          "pss_mib": 1.8
+        },
+        {
+          "name": "WebKitNetworkPr",
+          "rss_mib": 97.1,
+          "pss_mib": 39.1
+        }
+      ],
+      "listening_ports": 0,
+      "rss_mib": 606.2,
+      "pss_mib": 327.9
+    }
+  ]
+}

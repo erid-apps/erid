@@ -31,6 +31,25 @@ await (async () => {
   const ticks = Number(text('ticks')) - before;
   check('interfaz viva durante 1 s de Java', ticks >= 5, ticks + ' ticks');
 
-  check('origen sin servidor', !location.protocol.startsWith('http'), location.href);
+  check('origen propio', /^(erid|tauri):\/\/localhost$/.test(location.origin), location.href + ', seguro=' + isSecureContext);
+
+  click('lazy');
+  await until(() => text('lazy-out'), 'import dinámico');
+  const entry = document.querySelector('script[type=module][src]')?.src ?? '';
+  check('módulos separados', entry.endsWith('.js') && text('lazy-out') === 'módulo cargado aparte', entry.split('/').pop() + ' + ' + text('lazy-out'));
+
+  const data = await fetch('data.json').then(r => r.json(), e => ({ name: 'error ' + e.message }));
+  check('fetch de un asset', data.name === 'Erid', data.name);
+
+  // Tauri responde index.html a lo que no existe; el 404 solo se exige al esquema propio.
+  if (location.protocol === 'erid:') {
+    const missing = await Promise.all(['nope.json', '%2e%2e%2fselftest.js', 'assets'].map(
+      path => fetch(path).then(r => r.status, e => e.message)));
+    check('fuera de web/ no se sirve', missing.every(s => s === 404), missing.join(', '));
+  }
+
+  const runs = Number(localStorage.getItem('erid-runs') ?? 0) + 1;
+  localStorage.setItem('erid-runs', String(runs));
+  check('localStorage', localStorage.getItem('erid-runs') === String(runs), 'arranque n.º ' + runs);
   return results.join('\n');
 })()

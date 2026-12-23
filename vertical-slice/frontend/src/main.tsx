@@ -30,6 +30,7 @@ function App() {
       <h1>Erid</h1>
       <Call id="greet" label="Saludar desde Java" run={() => invoke("greet", "Erid")} />
       <Call id="divide" label="Dividir entre cero" run={() => invoke("divide", "1", "0")} />
+      <Call id="lazy" label="Cargar módulo" run={() => import("./lazy").then((m) => m.message)} />
       <Call id="slow" label="Tarea de 1 s" run={() => invoke("slow", "1000")} />
       <small>Ticks de la interfaz: <span id="ticks">{ticks}</span></small>
     </main>

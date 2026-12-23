@@ -214,6 +214,8 @@ La selección está basada en el soporte que declara Avaje Webview y debe verifi
 
 **POR VALIDAR:** estrategia segura de carga de HTML, CSS, JS, fuentes, imágenes y otros assets locales. No declarar resuelto el origen `app://localhost` ni un protocolo equivalente hasta implementarlo y probarlo en los tres motores.
 
+**Estado (23-12-2026):** probado solo en Linux/WebKitGTK 6.0 con `erid://localhost/` (3.8, «Origen propio»). macOS y Windows siguen sin probar.
+
 Puede existir un servidor de desarrollo de Vite durante `dev`; eso no implica que el bridge de producción use HTTP.
 
 ---
@@ -267,7 +269,7 @@ Misma sesión, mismo HTML/React, mismos comandos y misma autoprueba (`src/main/r
 
 - GTK 4 + WebKitGTK 6.0 frente a GTK 3 + WebKitGTK 4.1. El PSS depende además de qué otros procesos compartan esas bibliotecas.
 - En Erid, WebKit se ejecuta dentro de `bwrap`; en la ejecución de Tauri no aparece. El aislamiento no es equivalente.
-- Origen `about:blank` en Erid y `tauri://localhost` en Tauri.
+- Origen `about:blank` en Erid (en la fecha de esta comparación) y `tauri://localhost` en Tauri.
 - Un solo equipo, cachés calientes y aplicación mínima.
 
 **Método** (`vertical-slice/scripts/measure.py`): arranque desde lanzar el proceso hasta que React avisa al backend tras `requestAnimationFrame`, con la autoprueba activada; memoria desde `smaps_rollup` a los 10 s, sin interacción. Las compilaciones no incluyen descargas ni el frontend. Datos en `vertical-slice/results/`.
@@ -290,8 +292,27 @@ Además, `web/index.html` se declara como recurso en `reachability-metadata.json
 
 - Los bindings son síncronos y se ejecutan en el hilo de la interfaz (leído en el bytecode). El slice usa un único binding que responde al momento, ejecuta el comando en un hilo virtual y resuelve la promesa con `eval`.
 - La API pública no da acceso directo al `WebKitWebView`: `nativeWindowPointer()` devuelve la ventana GTK. Registrar un esquema propio en el contexto web de WebKitGTK por FFM es una vía **por validar**.
-- La página cargada con `setHTML` queda en el origen `about:blank`. No se han probado `localStorage`, `fetch` de assets ni módulos separados; la carga con origen propio sigue pendiente (3.7).
+- La página cargada con `setHTML` queda en el origen `about:blank`. El slice ya no usa `setHTML`: ver «Origen propio», más abajo.
 - `onPageLoaded` se notifica dos veces (observado en JVM). Una autoprueba lanzada en la primera notificación no obtuvo respuesta en nativo; ahora la inicia React al estar listo.
+
+### Origen propio `erid://localhost` (Linux)
+
+El slice dejó de usar `about:blank`: carga `erid://localhost/index.html` desde los recursos de Java. Vite genera archivos separados y se eliminó `inline.mjs`. No se modificó `avaje-webview`: `Assets.java` registra el esquema por FFM (`webkit_web_context_register_uri_scheme`) en el contexto web por defecto.
+
+**Comprobado en JVM y Native Image con la autoprueba:** origen `erid://localhost` con `isSecureContext` verdadero; módulos ES separados, incluido `import()` bajo demanda; `fetch` de un asset; 404 para rutas inexistentes, `..` codificado y directorios; `localStorage` persiste entre dos ejecuciones cerradas limpiamente. No hicieron falta los registros `register_uri_scheme_as_secure` ni `_as_cors_enabled` (probado sin ellos).
+
+**Rendimiento nativo con este cambio** (`vertical-slice/results/native-custom-scheme.json`): arranque 623 ms (605–641, 7 repeticiones), PSS 328 MiB (327–331, 5 repeticiones), RSS 606 MiB, sin puertos a la escucha. Sin cambio apreciable respecto a la tabla anterior (617 ms / 327 MiB). La JVM no se volvió a medir.
+
+**Requisito descubierto: identificador único por aplicación.** Sin nombre de programa en GLib, WebKit guardó los datos en la carpeta común `webkitgtk/`; con el mismo origen `erid://localhost`, dos aplicaciones Erid habrían compartido `localStorage`. Llamando a `g_set_prgname(<id>)` antes de crear la ventana, los datos pasan a una carpeta `<id>/`. No se probó con dos aplicaciones a la vez.
+
+**Evidencia sobre Avaje 1.0-RC1:**
+
+- En Linux el esquema propio funciona desde fuera por FFM, porque Avaje crea la vista con `webkit_web_view_new()` y usa el contexto y la sesión por defecto. Es un detalle interno que una versión nueva podría cambiar.
+- Desde fuera no se puede elegir la sesión de red ni la carpeta de datos directamente.
+- En macOS, `WKWebView` exige registrar el manejador del esquema en la configuración antes de crear la vista, así que **previsiblemente** obligará a modificar Avaje o a usar un adaptador propio. No probado.
+- En Windows (WebView2) no se ha investigado.
+
+**Límites actuales:** cada asset se carga entero en memoria; sin rangos HTTP; sin CSP; lista corta de tipos MIME. No se probó el flujo de desarrollo con el servidor de Vite.
 
 ### Distribución
 
@@ -2562,7 +2583,7 @@ Los siguientes puntos no deben tratarse como resueltos.
 ## 12.1. Riesgos técnicos
 
 - Compatibilidad real de Avaje Webview con Native Image en los tres sistemas.
-- Carga de assets estáticos con origen seguro sin servidor HTTP local.
+- Carga de assets estáticos con origen seguro sin servidor HTTP local (probada solo en Linux, 3.8).
 - API de FFM y gestión del ciclo de vida nativo.
 - Hilos/event loop: Avaje documenta restricciones de creación de la primera ventana en macOS y Linux.
 - Diferencias de WebView y Web APIs entre plataformas.
@@ -2588,6 +2609,7 @@ Para Linux x86_64 hay evidencia parcial en 3.8 (Native Image, memoria, hilos y e
 8. Distribución GraalVM/OpenJDK que se administrará y sus términos de licencia.
 9. Esquema/configuración del bridge y del serializador.
 10. Protocolo seguro para assets locales.
+    - **Evidencia (23-12-2026):** `erid://localhost` funciona en Linux (3.8). El protocolo para macOS y Windows sigue pendiente.
 11. Matriz oficial de sistemas y arquitecturas.
 12. Umbrales cuantitativos de rendimiento.
 13. Formatos de empaquetado que entrarán en 0.1/1.0.
@@ -2838,7 +2860,7 @@ Fuentes consultadas para esta versión del documento. Las páginas de versiones 
 
 # 15. Resumen ejecutivo para retomar el proyecto
 
-**Estado actual (23-12-2026, ADR 0001):** el proyecto es **Erid**. La CLI, el instalador y TUF (bloque 7) pasan a Fase 2. La Fase 1 es un vertical slice en Linux con Java 25, Avaje Webview y React/Vite; ya funciona en JVM y Native Image y se ha comparado con Tauri 2, que sale mejor en arranque, memoria y tamaño (3.8). El siguiente paso está por decidir.
+**Estado actual (23-12-2026, ADR 0001):** el proyecto es **Erid**. La CLI, el instalador y TUF (bloque 7) pasan a Fase 2. La Fase 1 es un vertical slice en Linux con Java 25, Avaje Webview y React/Vite; ya funciona en JVM y Native Image y se ha comparado con Tauri 2, que sale mejor en arranque, memoria y tamaño (3.8). En Linux ya carga los assets con origen propio `erid://localhost`. El siguiente paso es un ADR sobre Avaje frente a un adaptador propio.
 
 La idea es un framework open source de escritorio con **Java local como backend y frontend web**, inspirado en Tauri por su consumo contenido y uso del WebView del sistema.
 
@@ -2896,5 +2918,6 @@ La primera meta no es implementar todo Tauri. Es demostrar una aplicación React
 | 23-12-2026 | Maven es la herramienta de build del vertical slice de Fase 1 (`vertical-slice/`). No decide el soporte a Gradle ni el build definitivo del repositorio. | Aprobado |
 | 23-12-2026 | Se añade 3.8 con la evidencia del vertical slice en JVM y Native Image (mediciones, tres ajustes de GraalVM 25, límites observados de Avaje 1.0-RC1 y enlazado dinámico), con referencias desde 0, 3.5, 12.1 y 15. | Evidencia registrada; Avaje sin decidir; comparación con Tauri pendiente |
 | 23-12-2026 | Se actualiza 3.8 con la comparación Erid nativo / Erid JVM / Tauri 2: Tauri sale mejor en arranque, PSS, tamaño del binario y recompilación; Erid en compilación limpia. Se registra el reparto orientativo de la diferencia del proceso principal. | Evidencia registrada; sin cambios de decisión |
+| 23-12-2026 | Se añade a 3.8 el origen propio `erid://localhost` en Linux (antes `about:blank`), el requisito de un identificador por aplicación, la evidencia sobre Avaje y los límites actuales; referencias en 3.7, 12.1, 12.2 y 15. | Evidencia registrada; Avaje y protocolo multiplataforma sin decidir |
 
 **Regla de mantenimiento:** cada cambio de alcance, decisión aprobada, propuesta relevante o evidencia que modifique el diseño debe registrarse aquí y en la sección correspondiente. Mantener explícita la diferencia entre confirmado, propuesto, por validar y pendiente de decisión.

@@ -5,7 +5,7 @@
   "type": "module",
   "packageManager": "pnpm@11.27.0",
   "scripts": {
-    "build": "tsc --noEmit && vite build && node scripts/inline.mjs"
+    "build": "tsc --noEmit && vite build"
   },
   "dependencies": {
     "react": "19.3.1",
