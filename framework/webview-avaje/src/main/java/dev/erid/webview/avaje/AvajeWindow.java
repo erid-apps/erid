@@ -3,8 +3,6 @@ package dev.erid.webview.avaje;
 import dev.erid.webview.Window;
 import io.avaje.webview.Webview;
 import java.util.ArrayDeque;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.function.Predicate;
 
 /**
@@ -13,9 +11,13 @@ import java.util.function.Predicate;
  */
 final class AvajeWindow implements Window {
 
+  /** Tope de eventos sin entregar: una interfaz que nunca llama a ready() no agota la memoria. */
+  static final int MAX_WAITING_EVENTS = 1000;
+
   private final Webview view;
   private final ArrayDeque<String> outbox = new ArrayDeque<>();
-  private final List<String> waitingForReady = new ArrayList<>();
+  private final ArrayDeque<String> waitingForReady = new ArrayDeque<>();
+  private boolean overflowReported;
   private boolean ready;
   private boolean closed;
 
@@ -29,6 +31,14 @@ final class AvajeWindow implements Window {
     if (ready) {
       send(script);
     } else if (!closed) {
+      if (waitingForReady.size() == MAX_WAITING_EVENTS) {
+        waitingForReady.removeFirst();
+        if (!overflowReported) {
+          overflowReported = true;
+          System.getLogger("erid").log(System.Logger.Level.WARNING,
+              "cola llena antes de ready(): se descartan los eventos más antiguos");
+        }
+      }
       waitingForReady.add(script);
     }
   }
@@ -64,7 +74,13 @@ final class AvajeWindow implements Window {
   }
 
   boolean allowClose(Predicate<Window> check) {
-    boolean allowed = check.test(this);
+    boolean allowed = true;
+    try {
+      allowed = check.test(this);
+    } catch (Throwable e) {
+      // Avaje cierra la ventana si la comprobación falla; hay que darla por cerrada igual.
+      System.getLogger("erid").log(System.Logger.Level.ERROR, "onCloseRequested falló", e);
+    }
     if (allowed) {
       markClosed();
     }

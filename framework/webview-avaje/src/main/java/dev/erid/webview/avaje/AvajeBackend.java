@@ -3,6 +3,8 @@ package dev.erid.webview.avaje;
 import dev.erid.webview.Application;
 import dev.erid.webview.WebViewBackend;
 import io.avaje.webview.Webview;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /** Backend de Linux (WebKitGTK 6.0) sobre Avaje Webview. */
@@ -20,6 +22,7 @@ public final class AvajeBackend implements WebViewBackend {
     }
     var config = application.window();
     Linux.identify(application.id().value());
+    var finished = new CountDownLatch(1);
     var view = Webview.builder()
         .title(config.title())
         .width(config.width())
@@ -40,11 +43,40 @@ public final class AvajeBackend implements WebViewBackend {
       view.onCloseRequested(() -> window.allowClose(application.onCloseRequested()));
       Linux.serve(application.assets());
       view.navigate(Linux.ORIGIN + "/index.html");
+      var onShutdown = closeBeforeExit(window, finished);
       try {
         view.run();
       } finally {
         window.markClosed();
+        removeShutdownHook(onShutdown);
       }
+    } finally {
+      finished.countDown();
+    }
+  }
+
+  /**
+   * Con SIGTERM o System.exit la JVM saldría con GTK todavía dibujando y el proceso podría caer
+   * dentro del controlador gráfico: primero se cierra la ventana y se espera al bucle de GTK.
+   */
+  private static Thread closeBeforeExit(AvajeWindow window, CountDownLatch finished) {
+    var hook = new Thread(() -> {
+      window.close();
+      try {
+        finished.await(5, TimeUnit.SECONDS);
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+      }
+    });
+    Runtime.getRuntime().addShutdownHook(hook);
+    return hook;
+  }
+
+  private static void removeShutdownHook(Thread hook) {
+    try {
+      Runtime.getRuntime().removeShutdownHook(hook);
+    } catch (IllegalStateException e) {
+      // La JVM ya se está apagando: el gancho está en marcha.
     }
   }
 }

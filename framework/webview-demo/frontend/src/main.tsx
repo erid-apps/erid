@@ -7,6 +7,7 @@ function App() {
   const [welcome, setWelcome] = useState("esperando a Java…");
   useEffect(() => {
     const off = on<{ desde: string }>("welcome", (e) => setWelcome(`evento desde ${e.desde}`));
+    requestAnimationFrame(() => void invoke("firstFrame"));
     void invoke<string | null>("config").then((foreignUrl) => {
       if (foreignUrl) void selfTest(foreignUrl);
       else ready();

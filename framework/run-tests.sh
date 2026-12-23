@@ -16,9 +16,14 @@ cp="webview-demo/target/webview-demo-0.1.0-SNAPSHOT.jar:webview-api/target/webvi
 cp="$cp:webview-avaje/target/webview-avaje-0.1.0-SNAPSHOT.jar"
 cp="$cp:$m2/io/avaje/webview/avaje-webview/1.0-RC1/avaje-webview-1.0-RC1.jar:$m2/org/jspecify/jspecify/1.0.1/jspecify-1.0.1.jar"
 status=0
-echo "--- JVM"
-ERID_SELF_TEST=1 timeout 90 java --enable-native-access=ALL-UNNAMED -cp "$cp" dev.erid.demo.Main || status=1
-echo "--- Native Image"
-ERID_SELF_TEST=1 timeout 90 webview-demo/target/erid-demo || status=1
+for ending in user program error; do
+  echo "--- JVM, cierre $ending"
+  ERID_SELF_TEST=$ending timeout 90 java --enable-native-access=ALL-UNNAMED -cp "$cp" dev.erid.demo.Main \
+    > "$cache/fw-jvm-$ending.log" 2>&1 || status=1
+  grep -E "^(OK|FALLO)|peticiones" "$cache/fw-jvm-$ending.log"
+  echo "--- Native Image, cierre $ending"
+  ERID_SELF_TEST=$ending timeout 90 webview-demo/target/erid-demo > "$cache/fw-native-$ending.log" 2>&1 || status=1
+  grep -E "^(OK|FALLO)|peticiones" "$cache/fw-native-$ending.log"
+done
 echo "--- datos: $(ls "$XDG_DATA_HOME")"
 exit $status

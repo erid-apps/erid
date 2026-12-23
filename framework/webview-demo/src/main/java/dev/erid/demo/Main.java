@@ -15,11 +15,14 @@ import java.net.InetSocketAddress;
 import java.net.URL;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Aplicación de prueba. Con ERID_SELF_TEST la interfaz se prueba a sí misma, informa y cierra;
- * además se abre un servidor local que hace de "página ajena" y cuenta las visitas.
+ * además se abre un servidor local que hace de "página ajena" y cuenta las visitas. El valor decide
+ * cómo termina: "user" (cierre permitido), "program" ({@code close()} con veto activo) o "error"
+ * (la comprobación de cierre lanza una excepción).
  */
 public final class Main {
 
@@ -29,10 +32,18 @@ public final class Main {
   private static final AtomicInteger foreignHits = new AtomicInteger();
   private static volatile boolean passed;
 
+  // Estado de las pruebas de ventana. closeChecks y titleSeen se escriben en el hilo de la ventana.
+  private static final AtomicBoolean userCloseRequested = new AtomicBoolean();
+  private static final AtomicInteger closeChecks = new AtomicInteger();
+  private static volatile String closePolicy = "veto";
+  private static volatile String titleSeen = "";
+  private static volatile boolean timedOut;
+
   private Main() {}
 
   public static void main(String[] args) throws IOException {
-    boolean selfTest = System.getenv("ERID_SELF_TEST") != null;
+    var ending = System.getenv("ERID_SELF_TEST");
+    boolean selfTest = ending != null;
     var foreign = selfTest ? foreignServer() : null;
     var foreignUrl = foreign == null ? "" : "http://127.0.0.1:" + foreign.getAddress().getPort() + "/";
     var watchdog = new AtomicInteger();
@@ -41,6 +52,12 @@ public final class Main {
         .window(new WindowConfig("Erid · demo", 720, 520, true, selfTest))
         .assets(classpath("/web"))
         .command("config", _ -> selfTest ? "\"" + foreignUrl + "\"" : "null")
+        // framework/measure.py cronometra hasta esta línea.
+        .command("firstFrame", _ -> {
+          System.out.println("READY");
+          System.out.flush();
+          return null;
+        })
         .command("echo", Command.Invocation::argsJson)
         .command("nothing", _ -> null)
         .command("notJson", _ -> "esto no es JSON")
@@ -65,13 +82,51 @@ public final class Main {
           var report = call.argsJson();
           passed = !report.contains("FALLO");
           System.out.println(report.substring(1, report.length() - 1).replace("\\n", "\n"));
-          call.window().close();
+          if (ending.equals("program")) {
+            call.window().close();
+          } else {
+            closePolicy = ending.equals("error") ? "throw" : "allow";
+            userCloseRequested.set(true);
+          }
           return null;
+        })
+        .command("setTitle", call -> {
+          call.window().setTitle("Erid · título cambiado");
+          return null;
+        })
+        .command("requestUserClose", _ -> {
+          userCloseRequested.set(true);
+          return null;
+        })
+        .command("windowState", _ ->
+            "{\"title\":\"" + titleSeen + "\",\"closeChecks\":" + closeChecks.get() + "}")
+        .command("slow", _ -> {
+          Thread.sleep(300);
+          return "\"tarde\"";
+        })
+        .command("flood", call -> {
+          for (int i = 1; i <= 1500; i++) {
+            call.window().emit("flood", Integer.toString(i));
+          }
+          return null;
+        })
+        .onCloseRequested(_ -> {
+          closeChecks.incrementAndGet();
+          if (closePolicy.equals("throw")) {
+            throw new IllegalStateException("fallo provocado en onCloseRequested");
+          }
+          return closePolicy.equals("allow");
         })
         .onReady(window -> {
           window.emit("welcome", "{\"desde\":\"onReady\"}");
           if (selfTest && watchdog.getAndIncrement() == 0) {
             closeAfterTimeout(window);
+          }
+          if (selfTest) {
+            titleSeen = Gtk.title();
+            if (userCloseRequested.getAndSet(false)) {
+              Gtk.userClose();
+            }
           }
         })
         .build());
@@ -79,7 +134,12 @@ public final class Main {
     if (foreign != null) {
       foreign.stop(0);
       System.out.println("peticiones al servidor ajeno: " + foreignHits.get());
-      System.exit(passed && foreignHits.get() == 0 ? 0 : 1);
+      // Con "program" close() no consulta: queda la única consulta del cierre vetado.
+      int expectedChecks = ending.equals("program") ? 1 : 2;
+      boolean closedWell = !timedOut && closeChecks.get() == expectedChecks;
+      System.out.println((closedWell ? "OK    " : "FALLO ") + "cierre '" + ending + "' -> "
+          + closeChecks.get() + " consultas");
+      System.exit(passed && closedWell && foreignHits.get() == 0 ? 0 : 1);
     }
   }
 
@@ -90,6 +150,7 @@ public final class Main {
       } catch (InterruptedException e) {
         return;
       }
+      timedOut = true;
       System.out.println("FALLO la autoprueba no terminó");
       window.close();
     });

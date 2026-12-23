@@ -320,17 +320,39 @@ El slice dejó de usar `about:blank`: carga `erid://localhost/index.html` desde 
 
 Implementa el diseño aprobado en [`docs/design/webview-api.md`](docs/design/webview-api.md): `webview-api` (sin dependencias ni tipos de Avaje), `webview-avaje` (adaptador para Linux), `webview-demo` y el SDK `framework/js/erid.ts`.
 
-Las 19 comprobaciones de `framework/run-tests.sh` pasan en JVM y Native Image, sin puertos a la escucha en ejecución normal. Entre ellas: cola de eventos previa a `ready()`, orden de los eventos Java → JS, bloqueo de navegación externa (incluidos `iframe`, `window.open`, formularios y `meta refresh`, contra un servidor local que cuenta peticiones) y `CommandException` frente a `internal`. Al quitar el bloqueo o la cola, las pruebas fallan.
+`framework/run-tests.sh` pasa 25 comprobaciones en JVM y en Native Image con las tres formas de cierre (usuario, `close()` y comprobación que lanza una excepción): 6 ejecuciones, sin fallos. No hay puertos a la escucha en ejecución normal. Cubren la cola previa a `ready()`, el orden de los eventos Java → JS, el bloqueo de navegación externa (contra un servidor local que cuenta peticiones) y `CommandException` frente a `internal`. Al quitar el bloqueo, la cola o el reinicio de la cola al recargar, las pruebas fallan.
+
+**Ventana y cola, comprobado:**
+
+- `onCloseRequested` puede vetar o permitir el cierre del usuario (disparado con `gtk_window_close`, la misma señal que el botón); `close()` no lo consulta; si lanza una excepción, la ventana se cierra.
+- Tras recargar la página vuelve a haber cola y `onReady` se invoca de nuevo.
+- `setTitle` cambia el título de la ventana GTK.
+- La cola previa a `ready()` admite 1000 eventos; al llenarse descarta los más antiguos y lo registra una vez.
+
+**Caída al apagar, corregida en el adaptador:** con `SIGTERM` en pleno arranque, la JVM salía mientras GTK seguía dibujando y el proceso podía caer en el controlador de NVIDIA (`SIGFPE` en `libnvidia-glcore`; 1 de 6 intentos). Ahora un gancho de apagado cierra la ventana y espera al bucle de GTK: 0 caídas en 60 intentos en nativo. **Sin probar en JVM. Pendiente en el slice**, que también cayó una vez (`SIGABRT`).
+
+**Medición nativa, misma sesión y alternando** (`framework/measure.py`, datos en `framework/results.json`; 7 arranques y 5 medidas de memoria a los 10 s):
+
+| | `webview-demo` | Vertical slice |
+|---|---|---|
+| Arranque hasta el primer fotograma, mediana (mín.–máx.) | 640 ms (595–690) | 691 ms (650–706) |
+| PSS del árbol | 299 MiB | 312 MiB |
+| PSS del proceso principal | 140 MiB | 146 MiB |
+| Binario | 22,28 MB | 20,25 MB |
+| Puertos a la escucha | ninguno | ninguno |
+
+- No se aprecia regresión por la capa `webview-api`.
+- No comparar con los 623 ms / 328 MiB de una sesión anterior: el mismo slice da hoy 691 ms / 312 MiB.
+- No son la misma aplicación: el slice redibuja cada 100 ms y la demo no; el binario de la demo incluye además el código de sus pruebas, con un servidor HTTP que no se arranca al medir. No se comprobó a qué se deben los 2 MB de diferencia.
 
 **Requisito para cada aplicación:** pasar a `native-image` `--exclude-config .*avaje-webview.*\.jar /META-INF/native-image/.*` hasta que Avaje corrija su metadata; GraalVM no admite esa opción desde una biblioteca.
 
 **Límites actuales:**
 
 - Sin CSP: `fetch`, imágenes y scripts externos siguen permitidos.
-- Sin probar: `onCloseRequested`, recarga de página y `setTitle`.
-- La cola previa a `ready()` no tiene límite.
+- Un evento emitido durante una recarga, antes de que cargue la página nueva, puede perderse.
+- La prueba de `SIGTERM` no está en `run-tests.sh`.
 - Los assets se cargan enteros en memoria.
-- Arranque y memoria sin volver a medir con esta estructura.
 
 ### Distribución
 
@@ -2940,5 +2962,6 @@ La primera meta no es implementar todo Tauri. Es demostrar una aplicación React
 | 23-12-2026 | Se añade a 3.8 el origen propio `erid://localhost` en Linux (antes `about:blank`), el requisito de un identificador por aplicación, la evidencia sobre Avaje y los límites actuales; referencias en 3.7, 12.1, 12.2 y 15. | Evidencia registrada; Avaje y protocolo multiplataforma sin decidir |
 | 23-12-2026 | Se redacta el ADR 0002 sobre Avaje Webview y la contribución aguas arriba, y se enlaza desde 3.5, 12.2 y 15. | Propuesto; incidencia y PR sin abrir; macOS y Windows sin validar |
 | 23-12-2026 | Se aprueba el diseño de `webview-api` y se implementa en `framework/`; 19 comprobaciones en JVM y Native Image. Se registran el requisito de `--exclude-config` y los límites actuales en 0, 3.8 y 15. | Código inicial; macOS y Windows sin soporte |
+| 23-12-2026 | Se añaden a 3.8 las 25 comprobaciones con tres formas de cierre, el comportamiento de ventana y cola, la corrección de la caída con `SIGTERM` y la medición de `webview-demo` frente al slice. | Sustituye las 19 comprobaciones y varios límites de la entrada anterior; sin cambios de decisión |
 
 **Regla de mantenimiento:** cada cambio de alcance, decisión aprobada, propuesta relevante o evidencia que modifique el diseño debe registrarse aquí y en la sección correspondiente. Mantener explícita la diferencia entre confirmado, propuesto, por validar y pendiente de decisión.
