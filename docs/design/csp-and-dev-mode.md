@@ -100,4 +100,5 @@ Primero la CSP (puntos 1 a 4); después el modo desarrollo. Aprobado:
 - **Comprobado:** la página viene de Vite, comandos y eventos funcionan, Fast Refresh cambia un componente de React conservando su estado y sin recargar, la CSP de Vite bloquea `fetch`, imagen externa, script y estilo sin nonce y `eval`, la navegación externa sigue bloqueada y el binario nativo se niega a abrir la ventana.
 - **Control sin las cabeceras de Vite:** fallan las cinco comprobaciones de la política; HMR y el bloqueo de navegación siguen pasando.
 - **Uso en la demo:** arrancar Vite y ejecutar en JVM con `ERID_DEV_SERVER=http://localhost:5173`. La variable la lee la demo, no Erid.
-- **Sin probar:** `127.0.0.1` de extremo a extremo (la plantilla hace escuchar a Vite en `localhost`), el overlay de errores de Vite, la recarga completa de página en modo desarrollo y archivos CSS importados con HMR.
+- **Ampliado después (369 líneas `OK`, ningún fallo):** todo lo anterior con `localhost` y con `127.0.0.1`, además de HMR de CSS, el aviso de errores de Vite (se muestra con sus estilos y no viola la política) y la recarga de página (cola, `onReady` y política siguen activos).
+- Con `127.0.0.1` hay que arrancar Vite con `ERID_VITE_HOST=127.0.0.1`.

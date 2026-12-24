@@ -27,28 +27,39 @@ for ending in user program error; do
 done
 # Modo desarrollo: Vite en un puerto propio; si está ocupado, la prueba falla en vez de usar otro.
 port=5179
-mkdir -p webview-demo/frontend/dev-test
-probe="$(pwd)/webview-demo/frontend/dev-test/Probe.tsx"
-cat > "$probe" <<'TSX'
+dev="$(pwd)/webview-demo/frontend/dev-test"
+mkdir -p "$dev"
+vite=
+trap 'test -n "$vite" && kill $vite 2>/dev/null' EXIT
+for host in localhost 127.0.0.1; do
+  # La prueba edita estos archivos: se regeneran en cada vuelta.
+  printf '.probe {\n  color: rgb(1, 2, 3);\n}\n' > "$dev/probe.css"
+  cat > "$dev/Probe.tsx" <<'TSX'
 import { useState } from "react";
+import "./probe.css";
 export default function Probe() {
   const [n, setN] = useState(0);
-  return <button onClick={() => setN(n + 1)}>versión 1: {n}</button>;
+  return <button className="probe" onClick={() => setN(n + 1)}>versión 1: {n}</button>;
 }
 TSX
-(cd webview-demo/frontend && ERID_VITE_PORT=$port exec node node_modules/vite/bin/vite.js) > "$cache/fw-vite.log" 2>&1 &
-vite=$!
-trap 'kill $vite 2>/dev/null' EXIT
-for _ in $(seq 50); do grep -q "ready in" "$cache/fw-vite.log" && break; sleep 0.2; done
-if kill -0 $vite 2>/dev/null; then
-  echo "--- JVM, modo desarrollo"
-  ERID_SELF_TEST=dev ERID_DEV_SERVER=http://localhost:$port ERID_PROBE="$probe" \
-    timeout 90 java --enable-native-access=ALL-UNNAMED -cp "$cp" dev.erid.demo.Main \
-    > "$cache/fw-jvm-dev.log" 2>&1 || status=1
-  grep -E "^(OK|FALLO)|peticiones" "$cache/fw-jvm-dev.log"
-else
-  echo "FALLO Vite no arrancó"; tail -5 "$cache/fw-vite.log"; status=1
-fi
+  log="$cache/fw-vite-$host.log"
+  (cd webview-demo/frontend && ERID_VITE_PORT=$port ERID_VITE_HOST=$host exec node node_modules/vite/bin/vite.js) \
+    > "$log" 2>&1 &
+  vite=$!
+  for _ in $(seq 50); do grep -q "ready in" "$log" && break; sleep 0.2; done
+  if kill -0 $vite 2>/dev/null; then
+    echo "--- JVM, modo desarrollo en $host"
+    ERID_SELF_TEST=dev ERID_DEV_SERVER=http://$host:$port ERID_PROBE="$dev" \
+      timeout 90 java --enable-native-access=ALL-UNNAMED -cp "$cp" dev.erid.demo.Main \
+      > "$cache/fw-jvm-dev-$host.log" 2>&1 || status=1
+    grep -E "^(OK|FALLO)|peticiones" "$cache/fw-jvm-dev-$host.log"
+    kill $vite
+  else
+    echo "FALLO Vite no arrancó"; tail -5 "$log"; status=1
+  fi
+  wait $vite 2>/dev/null
+  vite=
+done
 echo "--- Native Image rechaza devServer"
 ERID_DEV_SERVER=http://localhost:$port timeout 30 webview-demo/target/erid-demo > "$cache/fw-native-dev.log" 2>&1
 code=$?

@@ -367,7 +367,7 @@ Implementa el diseño aprobado en [`docs/design/webview-api.md`](docs/design/web
 - Control sin las cabeceras de Vite: fallan las cinco comprobaciones de la política; HMR y el bloqueo de navegación siguen pasando.
 - La demo se arranca con Vite en marcha y `ERID_DEV_SERVER=http://localhost:5173`. Esa variable la lee la demo, no Erid.
 - **Riesgo:** si una aplicación relaja su CSP en Java, debe repetirlo a mano en `vite.config.ts` y pueden desincronizarse. Candidato a que lo genere la CLI en Fase 2 (por decidir).
-- **Sin probar:** `127.0.0.1` de extremo a extremo, el overlay de errores de Vite, la recarga de página en modo desarrollo y HMR de archivos CSS.
+- **Cerrado después, el mismo día:** el modo desarrollo se prueba con `localhost` y con `127.0.0.1` (`ERID_VITE_HOST` en `vite.config.ts`), incluidos HMR de CSS, el aviso de errores de Vite con sus estilos y sin violar la política, y la recarga de página (cola, `onReady` y política siguen activos). `run-tests.sh` pasa con 369 líneas `OK` y 0 fallos.
 
 **Sin probar en la página (CSP de producción):** relajación de `FONT`, `MEDIA` y `STYLE` (solo la cabecera generada), `allowInlineStyles` y workers.
 
@@ -2988,5 +2988,6 @@ La primera meta no es implementar todo Tauri. Es demostrar una aplicación React
 | 23-12-2026 | Se añaden a 3.8 las 25 comprobaciones con tres formas de cierre, el comportamiento de ventana y cola, la corrección de la caída con `SIGTERM` y la medición de `webview-demo` frente al slice. | Sustituye las 19 comprobaciones y varios límites de la entrada anterior; sin cambios de decisión |
 | 23-12-2026 | Se añade a 3.8 la CSP implementada, sus 312 comprobaciones, los hallazgos sobre el proceso web y `[::1]`, y lo que queda sin probar. | Sustituye el límite «sin CSP»; diseño de CSP y modo desarrollo aprobado el mismo día |
 | 23-12-2026 | Se añade a 3.8 el modo desarrollo implementado: `devServer` solo en JVM, CSP en `vite.config.ts` con nonce, 340 comprobaciones, control sin cabeceras y lo que queda sin probar. | Sustituye el límite «diseñado y sin implementar»; sin cambios de decisión |
+| 23-12-2026 | Se automatizan las cuatro comprobaciones pendientes del modo desarrollo (369 líneas `OK`). | Sustituye la lista «sin probar» del modo desarrollo |
 
 **Regla de mantenimiento:** cada cambio de alcance, decisión aprobada, propuesta relevante o evidencia que modifique el diseño debe registrarse aquí y en la sección correspondiente. Mantener explícita la diferencia entre confirmado, propuesto, por validar y pendiente de decisión.

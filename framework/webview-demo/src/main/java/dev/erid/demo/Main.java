@@ -18,6 +18,7 @@ import java.net.URI;
 import java.net.URL;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -111,10 +112,18 @@ public final class Main {
           }
           return null;
         })
-        // Modo desarrollo: cambia el componente que la página tiene cargado para probar la recarga.
-        .command("editProbe", _ -> {
-          var probe = Path.of(System.getenv("ERID_PROBE"));
-          Files.writeString(probe, Files.readString(probe).replace("versión 1", "versión 2"));
+        // Modo desarrollo: cambia archivos que la página tiene cargados, para probar HMR.
+        .command("editProbe", call -> {
+          var directory = Path.of(System.getenv("ERID_PROBE"));
+          var broken = "\n<<<\n";
+          switch (call.argsJson()) {
+            case "\"label\"" -> edit(directory.resolve("Probe.tsx"), "versión 1", "versión 2");
+            case "\"style\"" -> edit(directory.resolve("probe.css"), "1, 2, 3", "4, 5, 6");
+            case "\"break\"" -> Files.writeString(
+                directory.resolve("Probe.tsx"), broken, StandardOpenOption.APPEND);
+            case "\"repair\"" -> edit(directory.resolve("Probe.tsx"), broken, "");
+            default -> throw new CommandException("unknown_step", call.argsJson());
+          }
           return null;
         })
         .command("setTitle", call -> {
@@ -176,6 +185,10 @@ public final class Main {
           + closeChecks.get() + " consultas");
       System.exit(passed && policyApiPassed && closedWell && foreignHits.get() == 0 ? 0 : 1);
     }
+  }
+
+  private static void edit(Path file, String from, String to) throws IOException {
+    Files.writeString(file, Files.readString(file).replace(from, to));
   }
 
   private static void closeAfterTimeout(Window window) {
