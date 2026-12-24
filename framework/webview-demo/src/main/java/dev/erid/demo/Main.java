@@ -34,7 +34,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  * tiempo. "watch" deja solo un comando en bucle que termina al ver {@code isClosed()}.
  * ERID_EXIT_FROM ("ready", "close" o "command"), sin autoprueba, llama a System.exit desde
  * onReady, onCloseRequested o un comando para medir cuánto tarda en salir. ERID_SCENARIO
- * ("sigterm"), también sin autoprueba, prepara lo que run-tests.sh comprueba desde fuera. Con ERID_DEV_SERVER carga la interfaz desde Vite;
+ * ("sigterm" o "crash"), también sin autoprueba, prepara lo que run-tests.sh comprueba desde fuera. Con ERID_DEV_SERVER carga la interfaz desde Vite;
  * la autoprueba de ese modo es "dev".
  */
 public final class Main {
@@ -58,6 +58,9 @@ public final class Main {
   private static volatile boolean lingerSawClosed;
   private static final AtomicBoolean failNextOnReady = new AtomicBoolean();
   private static final AtomicInteger stuckLoads = new AtomicInteger();
+  // Escenario "crash": páginas cargadas y procesos web matados.
+  private static final AtomicInteger pages = new AtomicInteger();
+  private static final AtomicInteger killed = new AtomicInteger();
 
   private Main() {}
 
@@ -222,6 +225,9 @@ public final class Main {
             throw new IllegalStateException("detalle-secreto");
           }
           window.emit("welcome", "{\"desde\":\"onReady\"}");
+          if ("crash".equals(scenario)) {
+            crash(window, pages.incrementAndGet());
+          }
           if (selfTest && watchdog.getAndIncrement() == 0) {
             closeAfterTimeout(window);
           }
@@ -241,6 +247,14 @@ public final class Main {
       application.devServer(URI.create(devServer));
     }
     Erid.run(application.build());
+
+    if ("crash".equals(scenario)) {
+      // Se cargó, se recargó una vez y la segunda caída cerró la ventana.
+      boolean ok = !timedOut && pages.get() == 2 && killed.get() == 2;
+      System.exit(check("caída del proceso web: recarga una vez y a la segunda cierra", ok,
+          pages.get() + " páginas, " + killed.get() + " caídas" + (timedOut ? ", sin cerrar" : ""))
+          ? 0 : 1);
+    }
 
     if (foreign != null) {
       foreign.stop(0);
@@ -298,6 +312,35 @@ public final class Main {
 
   private static void edit(Path file, String from, String to) throws IOException {
     Files.writeString(file, Files.readString(file).replace(from, to));
+  }
+
+  /** Mata el proceso web de la página recién cargada. */
+  private static void crash(Window window, int page) {
+    if (page == 1) {
+      closeAfterTimeout(window);
+    }
+    Thread.ofVirtual().start(() -> {
+      try {
+        // En la segunda página se deja que terminen las cargas que sobrevivieron a la primera.
+        Thread.sleep(page == 1 ? 0 : 1_500);
+      } catch (InterruptedException e) {
+        return;
+      }
+      var processes = ProcessHandle.current().descendants().filter(Main::isWebProcess).toList();
+      if (!processes.isEmpty()) {
+        killed.incrementAndGet();
+        processes.forEach(ProcessHandle::destroyForcibly);
+      }
+    });
+  }
+
+  private static boolean isWebProcess(ProcessHandle process) {
+    try {
+      // El núcleo recorta el nombre a 15 caracteres.
+      return Files.readString(Path.of("/proc/" + process.pid() + "/comm")).startsWith("WebKitWebProces");
+    } catch (IOException e) {
+      return false;
+    }
   }
 
   private static void closeAfterTimeout(Window window) {

@@ -14,6 +14,7 @@ public final class AvajeUnitChecks {
   public static void main(String[] args) {
     json();
     assetPath();
+    crashPolicy();
     System.exit(failures == 0 ? 0 : 1);
   }
 
@@ -76,6 +77,16 @@ public final class AvajeUnitChecks {
         AssetRules.contentType(new Asset(null, -1, java.io.InputStream::nullInputStream)));
     equal("contentType dado", "text/css",
         AssetRules.contentType(new Asset("text/css", -1, java.io.InputStream::nullInputStream)));
+  }
+
+  private static void crashPolicy() {
+    long second = 1_000_000_000L;
+    var policy = new CrashPolicy();
+    equal("caída: la primera recarga", true, policy.shouldReload(-5 * second));
+    equal("caída: otra a los 29 s cierra", false, policy.shouldReload(24 * second));
+    equal("caída: el plazo no se renueva al cerrar; a los 30 s recarga", true,
+        policy.shouldReload(25 * second));
+    equal("caída: y otra enseguida cierra", false, policy.shouldReload(26 * second));
   }
 
   private static void path(String expected, String uri) {

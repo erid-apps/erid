@@ -130,10 +130,17 @@ final class AvajeWindow implements Window {
     }
   }
 
-  /** Lo que corre en el hilo de la interfaz no puede lanzar: se ejecuta desde código nativo. */
-  /** Ejecuta en el hilo de la interfaz. Terminado el bucle, la tarea no llega a ejecutarse. */
+  /**
+   * Ejecuta en el hilo de la interfaz. Terminado el bucle, la tarea no llega a ejecutarse. La tarea
+   * no puede lanzar hacia fuera: se ejecuta desde código nativo.
+   */
   void dispatch(Runnable task) {
     view.dispatch(() -> safely(task));
+  }
+
+  /** Como {@link #dispatch}, pero en otra vuelta del bucle aunque ya se esté en su hilo. */
+  void dispatchLater(Runnable task) {
+    Thread.ofVirtual().start(() -> dispatch(task));
   }
 
   private static void safely(Runnable task) {

@@ -3,5 +3,11 @@ import { invoke, ready } from "../../../js/erid";
 
 export async function scenario(name: string) {
   if (name === "sigterm") void invoke("longTask");
+  if (name === "crash") {
+    // Cargas en vuelo cuando Java mate el proceso web: una termina después y la otra no.
+    void fetch("slow.bin");
+    void fetch("stuck.bin");
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
   ready();
 }

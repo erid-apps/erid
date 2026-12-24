@@ -116,6 +116,24 @@ sigterm JVM "$cache/fw-jvm-sigterm.log" java --enable-native-access=ALL-UNNAMED 
 if [ $native = 1 ]; then
   sigterm "Native Image" "$cache/fw-native-sigterm.log" webview-demo/target/erid-demo
 fi
+# La demo mata su propio proceso web dos veces, con assets cargándose.
+crash() { # $1 = etiqueta, $2 = registro; el resto, la orden
+  label=$1 log=$2
+  shift 2
+  ERID_SCENARIO=crash timeout 60 "$@" > "$log" 2>&1
+  code=$?
+  if [ $code -eq 0 ] && grep -q '^OK    caída' "$log" && grep -q 'se recarga la página' "$log" \
+      && grep -q 'se cierra la ventana' "$log" && ! grep -qE 'CRITICAL|no se pudo' "$log"; then
+    echo "OK    $label: caída del proceso web, recarga una vez, cierra a la segunda y sin avisos de GTK"
+  else
+    echo "FALLO $label: caída del proceso web, código $code"; grep -E '^(OK|FALLO)|erid:|CRITICAL' "$log"; status=1
+  fi
+}
+echo "--- Caída del proceso web"
+crash JVM "$cache/fw-jvm-crash.log" java --enable-native-access=ALL-UNNAMED -cp "$cp" dev.erid.demo.Main
+if [ $native = 1 ]; then
+  crash "Native Image" "$cache/fw-native-crash.log" webview-demo/target/erid-demo
+fi
 # Modo desarrollo: Vite en un puerto propio; si está ocupado, la prueba falla en vez de usar otro.
 port=5179
 dev="$(pwd)/webview-demo/frontend/dev-test"

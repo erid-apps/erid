@@ -334,3 +334,15 @@ while (!call.window().isClosed()) {
 Erid no interrumpe hilos, para no cortar un guardado a medias.
 
 `System.exit` dentro de `onReady` u `onCloseRequested` bloquea el hilo de la ventana: la salida se retrasa unos 5 s (el plazo del bucle de GTK) y **no se espera a los comandos en curso**. Antes del 24-12-2026 eran unos 10 s. Para cerrar, `window.close()` o devolver `true`.
+
+## Caída del proceso web
+
+La página vive en `WebKitWebProcess`. Si ese proceso termina (fallo o falta de memoria), el adaptador lo detecta con la señal `web-process-terminated`, sin API nueva:
+
+1. Escribe el motivo en `stderr`.
+2. La primera vez **recarga la página**. Los eventos se guardan hasta que la página nueva llama a `ready()`, y `onReady` se invoca otra vez.
+3. Si vuelve a caer antes de **30 s** desde la última recarga, **cierra la ventana** como `close()`, sin consultar `onCloseRequested`. `Erid.run` retorna con normalidad: la aplicación no puede distinguirlo de un cierre por `close()`.
+
+Con la ventana ya cerrándose no hace nada. Las cargas de assets en curso se responden o se descartan como siempre.
+
+**Límites:** el estado de la página que no se haya guardado (memoria de JavaScript) se pierde. `localStorage` se conserva. Los comandos en curso siguen en Java, pero su respuesta ya no llega a nadie. La vigilancia empieza cuando Avaje coloca el WebView en la ventana, con la primera carga. No cubre una página colgada que no termina, ni la caída del proceso de red.
