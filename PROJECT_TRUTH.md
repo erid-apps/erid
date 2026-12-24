@@ -377,7 +377,21 @@ Implementa el diseño aprobado en [`docs/design/webview-api.md`](docs/design/web
   - WebKitGTK 2.52.6 (Ubuntu 24.04, segunda auditoría), sin `System.exit(0)`: **también falla al cerrar el usuario** (10 abortos y 2 cuelgues en 12 intentos). En total, 0 de 24 salidas limpias sin la llamada y 24 de 24 con ella.
 - **La mitigación es frágil:** atender al bucle de GTK después de cerrar hace que aborte incluso con `System.exit`. El adaptador solo vacía la cola hacia el compositor mientras espera.
 - `framework/run-tests.sh`: 747 líneas `OK`, 0 fallos.
-- **Sin probar:** `System.exit` dentro de un comando, `SIGTERM` con un comando en curso y la repetición de la auditoría en Ubuntu.
+- Quedaban sin probar `System.exit` dentro de un comando, `SIGTERM` con un comando en curso y la repetición de la auditoría en Ubuntu (ver la segunda auditoría).
+
+**Segunda auditoría, sobre `901d6a6`** (24-12-2026). Según la auditoría, 5 de los 7 defectos originales quedaron corregidos, el 1 está mitigado y no hay defectos altos nuevos; el 5 sigue como límite documentado. Correcciones en `fix/audit-901d6a6`:
+
+| Hallazgo | Resultado en `fix/audit-901d6a6` |
+|---|---|
+| 8. La documentación limitaba el aborto al salir a `close()` | Corregida: con 2.52.6 también falla al cerrar el usuario (ver defecto 1) |
+| 9. `System.exit` desde `onReady` u `onCloseRequested` tardaba ~10 s | ~5 s. Medido antes (10,1 s) y después (5,1 s) en JVM y nativo; desde un comando, 5,2 s |
+| 10. Un comando sin fin retrasaba siempre el cierre | `Window.isClosed()`, `true` desde que comienza el cierre; no se interrumpen hilos |
+| Sin pruebas unitarias sin ventana | 103 comprobaciones de `Json`, `ContentSecurity`, `AppId` y rutas de `erid://`, sin dependencias nuevas; `run-tests.sh --unit` |
+
+- De los hallazgos 8 a 10, uno es de severidad media y dos bajas.
+- **Hallazgo 11, recomendación:** el job `native` no corre en los PR (~5 min); conviene lanzar `workflow_dispatch` antes de fusionar cambios en FFM o en la metadata de GraalVM.
+- `framework/run-tests.sh` en NixOS con WebKitGTK 2.54.3: 1032 líneas `OK` y 0 fallos (`sh` y `dash`); con `--jvm`, 589 y 0.
+- **Sin probar:** esta rama en Ubuntu y en la CI; `SIGTERM` con un comando en curso; la mitigación del defecto 1 con cierre por el usuario como prueba de regresión (el modo `return` cierra con `close()`).
 
 **CI con GitHub Actions** (24-12-2026, `.github/workflows/ci.yml`, PR #1):
 
@@ -3021,5 +3035,6 @@ La primera meta no es implementar todo Tauri. Es demostrar una aplicación React
 | 24-12-2026 | Se corrigen 12.2 y 15: la licencia Apache-2.0 ya está decidida y el prototipo vertical ya está hecho. | Corrección de texto desactualizado; sin decisiones nuevas |
 | 24-12-2026 | Se añade a 3.8 la auditoría de `4608ca8`, sus correcciones y `SIGTERM` en JVM (24/24). | Mitigación del defecto 1 en la aplicación: **decisión aprobada** |
 | 24-12-2026 | Se añade a 3.8 la CI con GitHub Actions y sus primeros resultados, y se actualiza el próximo paso de 15. | Sin cambios de decisión |
+| 24-12-2026 | Se añaden a 3.8 la segunda auditoría (`901d6a6`), sus correcciones y la recomendación del hallazgo 11. | Sin cambios de decisión |
 
 **Regla de mantenimiento:** cada cambio de alcance, decisión aprobada, propuesta relevante o evidencia que modifique el diseño debe registrarse aquí y en la sección correspondiente. Mantener explícita la diferencia entre confirmado, propuesto, por validar y pendiente de decisión.
