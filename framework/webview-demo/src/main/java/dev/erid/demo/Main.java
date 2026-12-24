@@ -30,7 +30,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  * además se abre un servidor local que hace de "página ajena" y cuenta las visitas. El valor decide
  * cómo termina: "user" (cierre permitido), "program" ({@code close()} con veto activo), "error"
  * (la comprobación de cierre lanza una excepción) o "return" (como "program", pero saliendo por el
- * mismo camino que una aplicación normal). "stuck" deja al cerrar un comando que no termina a
+ * mismo camino que una aplicación normal; "return-user" es lo mismo cerrando como el usuario). "stuck" deja al cerrar un comando que no termina a
  * tiempo. "watch" deja solo un comando en bucle que termina al ver {@code isClosed()}.
  * ERID_EXIT_FROM ("ready", "close" o "command"), sin autoprueba, llama a System.exit desde
  * onReady, onCloseRequested o un comando para medir cuánto tarda en salir. Con ERID_DEV_SERVER carga la interfaz desde Vite;
@@ -119,7 +119,7 @@ public final class Main {
           var report = call.argsJson();
           passed = !report.contains("FALLO");
           System.out.println(report.substring(1, report.length() - 1).replace("\\n", "\n"));
-          if (!ending.equals("user") && !ending.equals("error")) {
+          if (!ending.equals("user") && !ending.equals("error") && !ending.equals("return-user")) {
             call.window().close();
           } else {
             closePolicy = ending.equals("error") ? "throw" : "allow";
@@ -240,6 +240,7 @@ public final class Main {
       int expectedChecks = switch (ending) {
         case "dev" -> 0;
         case "program", "return", "stuck", "watch" -> 1;
+        // "user", "error" y "return-user": el veto y después el cierre definitivo.
         default -> 2;
       };
       boolean closedWell = !timedOut && closeChecks.get() == expectedChecks;
@@ -262,7 +263,8 @@ public final class Main {
       }
       boolean success =
           passed && policyApiPassed && closedWell && waited && foreignHits.get() == 0;
-      if (!success || !ending.equals("return")) {
+      // Los modos "return*" siguen hasta la salida normal de abajo: es lo que se prueba.
+      if (!success || !ending.startsWith("return")) {
         System.exit(success ? 0 : 1);
       }
     }
