@@ -31,7 +31,8 @@ import java.util.concurrent.atomic.AtomicInteger;
  * cómo termina: "user" (cierre permitido), "program" ({@code close()} con veto activo), "error"
  * (la comprobación de cierre lanza una excepción) o "return" (como "program", pero saliendo por el
  * mismo camino que una aplicación normal). "stuck" deja al cerrar un comando que no termina a
- * tiempo. Con ERID_DEV_SERVER carga la interfaz desde Vite;
+ * tiempo. ERID_EXIT_FROM ("ready", "close" o "command"), sin autoprueba, llama a System.exit desde
+ * onReady, onCloseRequested o un comando para medir cuánto tarda en salir. Con ERID_DEV_SERVER carga la interfaz desde Vite;
  * la autoprueba de ese modo es "dev".
  */
 public final class Main {
@@ -58,6 +59,7 @@ public final class Main {
   public static void main(String[] args) throws IOException {
     var ending = System.getenv("ERID_SELF_TEST");
     boolean selfTest = ending != null;
+    var exitFrom = System.getenv("ERID_EXIT_FROM");
     // Dos servidores locales: uno ajeno y otro que la política permite en CONNECT e IMAGE.
     var foreign = selfTest ? testServer(foreignHits) : null;
     var allowed = selfTest ? testServer(allowedHits) : null;
@@ -83,6 +85,9 @@ public final class Main {
         .command("firstFrame", _ -> {
           System.out.println("READY");
           System.out.flush();
+          if ("command".equals(exitFrom)) {
+            exitNow();
+          }
           return null;
         })
         .command("echo", Command.Invocation::argsJson)
@@ -178,6 +183,9 @@ public final class Main {
         })
         .onCloseRequested(_ -> {
           closeChecks.incrementAndGet();
+          if ("close".equals(exitFrom)) {
+            exitNow();
+          }
           if (closePolicy.equals("throw")) {
             throw new IllegalStateException("fallo provocado en onCloseRequested");
           }
@@ -190,6 +198,11 @@ public final class Main {
           window.emit("welcome", "{\"desde\":\"onReady\"}");
           if (selfTest && watchdog.getAndIncrement() == 0) {
             closeAfterTimeout(window);
+          }
+          if ("ready".equals(exitFrom)) {
+            exitNow();
+          } else if ("close".equals(exitFrom)) {
+            Gtk.userClose();
           }
           if (selfTest) {
             titleSeen = Gtk.title();
@@ -232,6 +245,12 @@ public final class Main {
       }
     }
     // Provisional: sin esto, en la JVM el proceso puede abortar al salir (ver Erid.run).
+    System.exit(0);
+  }
+
+  private static void exitNow() {
+    System.out.println("EXIT " + System.currentTimeMillis());
+    System.out.flush();
     System.exit(0);
   }
 

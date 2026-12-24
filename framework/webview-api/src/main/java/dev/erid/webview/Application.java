@@ -89,13 +89,23 @@ public record Application(
       return this;
     }
 
-    /** La interfaz cargó el SDK de Erid. Corre en el hilo de la ventana: no bloquear. */
+    /**
+     * La interfaz cargó el SDK de Erid. Corre en el hilo de la ventana: no bloquear.
+     *
+     * <p>No llamar aquí a {@code System.exit}: el hilo de la ventana queda bloqueado, la salida se
+     * retrasa unos 5 s y no se espera a los comandos en curso. Para cerrar, {@code window.close()}.
+     */
     public Builder onReady(Consumer<Window> onReady) {
       this.onReady = onReady;
       return this;
     }
 
-    /** Devolver false impide el cierre. Corre en el hilo de la ventana: no bloquear. */
+    /**
+     * Devolver false impide el cierre. Corre en el hilo de la ventana: no bloquear.
+     *
+     * <p>No llamar aquí a {@code System.exit}: el hilo de la ventana queda bloqueado, la salida se
+     * retrasa unos 5 s y no se espera a los comandos en curso. Para cerrar, devolver true.
+     */
     public Builder onCloseRequested(Predicate<Window> onCloseRequested) {
       this.onCloseRequested = onCloseRequested;
       return this;

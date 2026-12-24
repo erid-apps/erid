@@ -27,6 +27,7 @@ public final class AvajeBackend implements WebViewBackend {
     Linux.identify(application.id().value());
     var devServer = application.devServer().orElse(null);
     var origin = devServer == null ? Linux.ORIGIN : devServer.toString();
+    var loopEnded = new CountDownLatch(1);
     var finished = new CountDownLatch(1);
     var view = Webview.builder()
         .title(config.title())
@@ -54,11 +55,12 @@ public final class AvajeBackend implements WebViewBackend {
             System.Logger.Level.WARNING, "modo desarrollo: la interfaz se carga desde " + origin);
         view.navigate(origin + "/");
       }
-      var onShutdown = closeBeforeExit(window, finished);
+      var onShutdown = closeBeforeExit(window, loopEnded, finished);
       try {
         view.run();
       } finally {
         window.markClosed();
+        loopEnded.countDown();
         // Para que la ventana desaparezca de la pantalla mientras se espera. No atender aquí al
         // bucle de GTK: hacerlo tras cerrar hace que WebKit aborte al salir el proceso.
         Linux.flushDisplay();
@@ -66,6 +68,8 @@ public final class AvajeBackend implements WebViewBackend {
         removeShutdownHook(onShutdown);
       }
     } finally {
+      // Por si algo falló antes de entrar en el bucle.
+      loopEnded.countDown();
       finished.countDown();
     }
   }
@@ -74,12 +78,16 @@ public final class AvajeBackend implements WebViewBackend {
    * Con SIGTERM o System.exit la JVM saldría con GTK todavía dibujando y el proceso podría caer
    * dentro del controlador gráfico: primero se cierra la ventana y se espera al bucle de GTK.
    */
-  private static Thread closeBeforeExit(AvajeWindow window, CountDownLatch finished) {
+  private static Thread closeBeforeExit(
+      AvajeWindow window, CountDownLatch loopEnded, CountDownLatch finished) {
     var hook = new Thread(() -> {
       window.close();
       try {
-        // Cubre el cierre de la ventana y la espera a los comandos.
-        finished.await(GTK_LIMIT.plus(COMMANDS_LIMIT).toSeconds(), TimeUnit.SECONDS);
+        // En secuencia: si el bucle no termina (System.exit desde onReady u onCloseRequested lo
+        // deja bloqueado), nadie llegará a esperar a los comandos y no se suma otro plazo.
+        if (loopEnded.await(GTK_LIMIT.toSeconds(), TimeUnit.SECONDS)) {
+          finished.await(COMMANDS_LIMIT.toSeconds(), TimeUnit.SECONDS);
+        }
       } catch (InterruptedException e) {
         Thread.currentThread().interrupt();
       }

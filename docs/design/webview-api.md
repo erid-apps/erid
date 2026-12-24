@@ -311,3 +311,5 @@ La mitigación es frágil: atender al bucle de GTK (`g_main_context_iteration`) 
 ## Comandos en curso al cerrar
 
 `Erid.run` espera hasta 5 s a los comandos que sigan en marcha; si vence el plazo, registra un aviso y continúa. Mientras espera, sus llamadas a `Window` no hacen nada. `System.exit` dentro de un comando retrasa la salida esos 5 s; para salir desde un comando, `window().close()`.
+
+`System.exit` dentro de `onReady` u `onCloseRequested` bloquea el hilo de la ventana: la salida se retrasa unos 5 s (el plazo del bucle de GTK) y **no se espera a los comandos en curso**. Antes del 24-12-2026 eran unos 10 s. Para cerrar, `window.close()` o devolver `true`.

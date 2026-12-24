@@ -52,6 +52,29 @@ for ending in user program error return stuck; do
     ran $code
   fi
 done
+# System.exit desde un callback de la ventana bloquea el hilo de GTK y desde un comando, a ese
+# comando: en ambos casos se agota un solo plazo de 5 s.
+exit_from() { # $1 = callback, $2 = etiqueta, $3 = registro; el resto, la orden
+  from=$1 label=$2 log=$3
+  shift 3
+  ERID_EXIT_FROM=$from timeout 30 "$@" > "$log" 2>&1
+  code=$?
+  end=$(date +%s%3N)
+  start=$(sed -n 's/^EXIT //p' "$log")
+  ms=$((end - ${start:-0}))
+  if [ $code -eq 0 ] && [ -n "$start" ] && [ $ms -ge 4500 ] && [ $ms -lt 8000 ]; then
+    echo "OK    $label: System.exit desde $from sale en $ms ms"
+  else
+    echo "FALLO $label: System.exit desde $from, código $code, $ms ms"; status=1
+  fi
+}
+echo "--- System.exit desde dentro de la aplicación"
+for from in ready close command; do
+  exit_from $from JVM "$cache/fw-jvm-exit-$from.log" java --enable-native-access=ALL-UNNAMED -cp "$cp" dev.erid.demo.Main
+  if [ $native = 1 ]; then
+    exit_from $from "Native Image" "$cache/fw-native-exit-$from.log" webview-demo/target/erid-demo
+  fi
+done
 # Modo desarrollo: Vite en un puerto propio; si está ocupado, la prueba falla en vez de usar otro.
 port=5179
 dev="$(pwd)/webview-demo/frontend/dev-test"
