@@ -34,7 +34,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  * tiempo. "watch" deja solo un comando en bucle que termina al ver {@code isClosed()}.
  * ERID_EXIT_FROM ("ready", "close" o "command"), sin autoprueba, llama a System.exit desde
  * onReady, onCloseRequested o un comando para medir cuánto tarda en salir. ERID_SCENARIO
- * ("sigterm", "crash", "early-crash", "early-crash-dev", "exit" o "exit-user"), también sin autoprueba, prepara lo que
+ * ("sigterm", "crash", "early-crash", "early-crash-dev", "exit", "exit-user" o "big"), también sin autoprueba, prepara lo que
  * run-tests.sh comprueba desde fuera. Con ERID_DEV_SERVER carga la interfaz desde Vite;
  * la autoprueba de ese modo es "dev".
  */
@@ -64,6 +64,9 @@ public final class Main {
   private static final AtomicInteger killed = new AtomicInteger();
   // Escenarios "early-crash": veces que se pidió la página inicial.
   private static final AtomicInteger indexLoads = new AtomicInteger();
+  // Escenario "big".
+  private static final int BIG_SIZE = 8 << 20;
+  private static volatile boolean bigPassed;
 
   private Main() {}
 
@@ -107,6 +110,16 @@ public final class Main {
           System.out.println("LONG");
           System.out.flush();
           Thread.sleep(20_000);
+          return null;
+        })
+        // Cuántos de los 60 assets grandes llegaron enteros, y la memoria máxima del proceso.
+        .command("bigDone", call -> {
+          bigPassed = check("60 assets de 8 MB a la vez", call.argsJson().equals("60"),
+              call.argsJson() + " de 60");
+          Files.readAllLines(Path.of("/proc/self/status")).stream()
+              .filter(line -> line.startsWith("VmHWM"))
+              .forEach(line -> System.out.println("PICO " + line.replaceAll("\\s+", " ")));
+          call.window().close();
           return null;
         })
         .command("echo", Command.Invocation::argsJson)
@@ -267,6 +280,9 @@ public final class Main {
     }
     Erid.run(application.build());
 
+    if ("big".equals(scenario)) {
+      System.exit(bigPassed ? 0 : 1);
+    }
     if (scenario != null && scenario.startsWith("early-crash")) {
       boolean ok = indexLoads.get() == 2 && killed.get() == 1 && pages.get() == 1;
       System.exit(check("caída antes de la primera página: se vuelve a pedir y carga", ok,
@@ -479,6 +495,9 @@ public final class Main {
   private static AssetLoader classpath(String root) {
     return path -> {
       // Casos que solo provoca la autoprueba.
+      if (path.equals("/big.bin")) {
+        return Optional.of(new Asset(null, () -> new ByteArrayInputStream(new byte[BIG_SIZE])));
+      }
       if (path.equals("/stuck.bin")) {
         stuckLoads.incrementAndGet();
         sleep(30_000);

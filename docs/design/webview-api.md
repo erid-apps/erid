@@ -187,6 +187,8 @@ public interface AssetLoader {
 `load` y la lectura de `Asset.Body` corren en un **hilo virtual por petición**, no en el hilo de la interfaz: un asset lento no detiene la ventana ni los comandos. Consecuencias:
 
 - La implementación debe ser segura entre hilos: WebKit pide varios assets a la vez.
+- **Tope interno de 8 cargas a la vez**, sin API para cambiarlo. El hueco se ocupa antes de llamar a `load` y se libera en el hilo de la interfaz tras responder o descartar. Una petición que espera hueco más de **30 s** recibe un **503**. Un `AssetLoader` que no retorna retiene 1 de los 8 huecos hasta que sale el proceso; con 8 así, los demás assets responden 503.
+- El tope acota los cuerpos en el heap de Java, no la memoria total: WebKit guarda una copia nativa de cada respuesta hasta leerla.
 - Si la ventana se cierra durante una carga, el resultado se descarta. Erid no interrumpe el hilo ni lo espera, y el proceso puede salir sin que termine.
 - Una carga que no termina deja su petición pendiente en la página.
 - El cuerpo se lee entero en memoria antes de responder.

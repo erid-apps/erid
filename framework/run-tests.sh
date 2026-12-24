@@ -178,6 +178,22 @@ for scenario in exit exit-user; do
     clean_exit $scenario "Native Image" 2 "$cache/fw-native-$scenario.log" webview-demo/target/erid-demo
   fi
 done
+# 60 assets de 8 MB a la vez con 256 MB de heap: sin tope de cargas, la mitad respondía 500.
+big() { # $1 = etiqueta, $2 = registro; el resto, la orden
+  label=$1 log=$2
+  shift 2
+  ERID_SCENARIO=big timeout 90 "$@" > "$log" 2>&1
+  code=$?
+  if [ $code -eq 0 ] && grep -q '^OK    60 assets' "$log"; then
+    echo "OK    $label: 60 assets de 8 MB con -Xmx256m, 60 de 60 ($(sed -n 's/^PICO //p' "$log"))"
+  else
+    echo "FALLO $label: assets grandes, código $code; $(grep -m1 '^FALLO' "$log")"; status=1
+  fi
+}
+big JVM "$cache/fw-jvm-big.log" java -Xmx256m --enable-native-access=ALL-UNNAMED -cp "$cp" dev.erid.demo.Main
+if [ $native = 1 ]; then
+  big "Native Image" "$cache/fw-native-big.log" webview-demo/target/erid-demo -Xmx256m
+fi
 # Modo desarrollo: Vite en un puerto propio; si está ocupado, la prueba falla en vez de usar otro.
 port=5179
 dev="$(pwd)/webview-demo/frontend/dev-test"

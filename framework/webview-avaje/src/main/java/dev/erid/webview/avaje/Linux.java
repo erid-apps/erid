@@ -15,6 +15,9 @@ import java.lang.foreign.SymbolLookup;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Lo específico de WebKitGTK por FFM: nombre de la aplicación y esquema {@code erid://} en el
@@ -27,6 +30,10 @@ final class Linux {
   private static AssetLoader assets;
   private static String contentSecurityPolicy;
   private static AvajeWindow window;
+
+  // Cada carga tiene su cuerpo entero en memoria hasta responder: el tope la acota.
+  private static final Semaphore LOADS = new Semaphore(8);
+  private static final int LOAD_WAIT_SECONDS = 30;
 
   private static final Linker LINKER = Linker.nativeLinker();
   private static final SymbolLookup WEBKIT = library("libwebkitgtk-6.0.so.4");
@@ -127,15 +134,57 @@ final class Linux {
           .reinterpret(Long.MAX_VALUE).getString(0);
       var kept = (MemorySegment) REF.invokeExact(request);
       referenced = true;
-      Thread.ofVirtual().name("erid-asset").start(() -> {
-        var reply = load(uri);
-        window.dispatch(() -> finish(kept, reply));
-      });
+      Thread.ofVirtual().name("erid-asset").start(() -> serveOffThread(uri, kept));
     } catch (Throwable e) {
       System.getLogger("erid").log(System.Logger.Level.ERROR, "no se pudo servir un asset", e);
       send(request, Reply.empty(500));
       if (referenced) {
         unref(request);
+      }
+    }
+  }
+
+  /** Un hueco del tope de cargas, que se devuelve una sola vez. */
+  private static final class Slot {
+    private final AtomicBoolean held = new AtomicBoolean(true);
+
+    void release() {
+      if (held.compareAndSet(true, false)) {
+        LOADS.release();
+      }
+    }
+  }
+
+  /**
+   * En un hilo virtual. El hueco se toma antes de llamar a {@link AssetLoader} y se devuelve cuando la
+   * respuesta ya se ha entregado o descartado en el hilo de la interfaz.
+   */
+  private static void serveOffThread(String uri, MemorySegment request) {
+    Slot slot = null;
+    Reply reply;
+    try {
+      if (!LOADS.tryAcquire(LOAD_WAIT_SECONDS, TimeUnit.SECONDS)) {
+        System.getLogger("erid").log(System.Logger.Level.ERROR,
+            "sin hueco para cargar un asset tras " + LOAD_WAIT_SECONDS + " s: " + uri);
+        reply = Reply.empty(503);
+      } else {
+        slot = new Slot();
+        // Cerrando ya no hay quien lo lea: no se llega a pedir a la aplicación.
+        reply = window.isClosed() ? Reply.empty(503) : load(uri);
+      }
+    } catch (InterruptedException e) {
+      reply = Reply.empty(503);
+    }
+    var taken = slot;
+    var answer = reply;
+    boolean queued = false;
+    try {
+      window.dispatch(() -> finish(request, answer, taken));
+      queued = true;
+    } finally {
+      // Con la ventana cerrándose el bucle puede haber terminado y finish no llegar a ejecutarse.
+      if (taken != null && (!queued || window.isClosed())) {
+        taken.release();
       }
     }
   }
@@ -161,13 +210,16 @@ final class Linux {
    * En el hilo de la interfaz. Con la ventana cerrándose ya no hay página que espere: no se responde,
    * solo se suelta la petición. Si el bucle ya terminó, esto no llega a ejecutarse.
    */
-  private static void finish(MemorySegment request, Reply reply) {
+  private static void finish(MemorySegment request, Reply reply, Slot slot) {
     try {
       if (!window.isClosed()) {
         send(request, reply);
       }
     } finally {
       unref(request);
+      if (slot != null) {
+        slot.release();
+      }
     }
   }
 
