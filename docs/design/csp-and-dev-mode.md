@@ -1,6 +1,6 @@
 # Propuesta: CSP en producción y modo desarrollo con Vite
 
-**Estado:** aprobada (23-12-2026). Sin implementar.
+**Estado:** aprobada (23-12-2026). CSP implementada; modo desarrollo sin implementar.
 **Base:** [`webview-api.md`](webview-api.md) y ADR 0002. Solo Linux/WebKitGTK 6.0.
 
 ## Comprobado antes de proponer
@@ -91,3 +91,12 @@ Primero la CSP (puntos 1 a 4); después el modo desarrollo. Aprobado:
 1. La política por defecto, incluidos `data:` en imágenes y fuentes y `X-Content-Type-Options: nosniff`.
 2. Los scripts y los marcos no se pueden relajar en la v0.1.
 3. El modo desarrollo carga Vite directamente con `.devServer(URI)` y solo funciona en JVM. La CSP de desarrollo va en `vite.config.ts` (`server.headers`).
+
+## Implementación de la CSP (23-12-2026)
+
+`ContentSecurity` en `webview-api` y cabeceras en `Linux.java`. `run-tests.sh` pasa en JVM y Native Image con las tres formas de cierre: 312 líneas `OK`, ningún fallo. Cubre los bloqueos con su violación, la relajación de `CONNECT` e `IMAGE`, `data:` en imagen y las entradas peligrosas.
+
+- **Orígenes:** `https`/`wss` a un host con nombre o IPv4; `http`/`ws` solo a `localhost` o `127.0.0.1`. No se admite `[::1]`, porque CSP no acepta IPv6 como origen (esto afecta también al modo desarrollo; sin probar).
+- **Control sin cabecera:** fallan las comprobaciones de la política y las siete de navegación siguen pasando, así que `onNavigate` bloquea por sí solo. El control se hizo sin el intento de vídeo.
+- **Proceso web:** sin la CSP, cargar el vídeo de prueba rompió el proceso web de WebKit en el devShell, que no tiene `appsink` ni `autoaudiosink` de GStreamer, y la ventana dejó de responder. Sin probar con un medio válido. El adaptador no detecta la caída del proceso web.
+- Sin probar: relajación de `FONT`, `MEDIA` y `STYLE` en la página (solo la cabecera generada), `allowInlineStyles` en la página, workers y `data:` en fuentes.

@@ -648,6 +648,12 @@
           "jint",
           "jint"
         ]
+      },
+      {
+        "returnType": "void*",
+        "parameterTypes": [
+          "jint"
+        ]
       }
     ],
     "upcalls": [

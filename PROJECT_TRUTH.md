@@ -314,7 +314,7 @@ El slice dejó de usar `about:blank`: carga `erid://localhost/index.html` desde 
 - En macOS, `WKWebView` exige registrar el manejador del esquema en la configuración antes de crear la vista, así que **previsiblemente** obligará a modificar Avaje o a usar un adaptador propio. No probado.
 - En Windows (WebView2) no se ha investigado.
 
-**Límites actuales:** cada asset se carga entero en memoria; sin rangos HTTP; sin CSP; lista corta de tipos MIME. No se probó el flujo de desarrollo con el servidor de Vite.
+**Límites actuales:** cada asset se carga entero en memoria; sin rangos HTTP; sin CSP en el slice (el framework ya la aplica, ver más abajo); lista corta de tipos MIME. No se probó el flujo de desarrollo con el servidor de Vite.
 
 ### Código inicial del framework (`framework/`)
 
@@ -347,9 +347,23 @@ Implementa el diseño aprobado en [`docs/design/webview-api.md`](docs/design/web
 
 **Requisito para cada aplicación:** pasar a `native-image` `--exclude-config .*avaje-webview.*\.jar /META-INF/native-image/.*` hasta que Avaje corrija su metadata; GraalVM no admite esa opción desde una biblioteca.
 
+**CSP, implementada** (diseño en `docs/design/csp-and-dev-mode.md`):
+
+- Todas las respuestas de `erid://` llevan `ContentSecurity.strict()` por defecto y `X-Content-Type-Options: nosniff`.
+- Relajación tipada por recurso (`CONNECT`, `IMAGE`, `FONT`, `MEDIA`, `STYLE`) y origen exacto; los scripts y los marcos siguen bloqueados.
+- `framework/run-tests.sh` pasa en JVM y Native Image con las tres formas de cierre: 312 líneas `OK`, 0 fallos. Cada bloqueo exige 0 peticiones y su `securitypolicyviolation`; también se comprueban la relajación de `CONNECT` e `IMAGE` y el rechazo de orígenes peligrosos.
+- Control sin la cabecera (sin el intento de vídeo): las comprobaciones de la política fallan y las siete de navegación siguen pasando.
+
+**Hallazgos:**
+
+- Sin la CSP, el intento de cargar el vídeo de prueba rompió el proceso web de WebKit y la ventana dejó de responder. Al devShell le faltan `appsink` y `autoaudiosink` de GStreamer; que esa sea la causa no está confirmado, ni se probó con un vídeo válido. **Erid aún no detecta la caída del proceso web.**
+- CSP no admite `[::1]` como origen: hay que ajustarlo en el diseño del modo desarrollo.
+
+**Sin probar en la página:** relajación de `FONT`, `MEDIA` y `STYLE` (solo la cabecera generada), `allowInlineStyles` y workers.
+
 **Límites actuales:**
 
-- Sin CSP: `fetch`, imágenes y scripts externos siguen permitidos.
+- El modo desarrollo con Vite está diseñado y sin implementar.
 - Un evento emitido durante una recarga, antes de que cargue la página nueva, puede perderse.
 - La prueba de `SIGTERM` no está en `run-tests.sh`.
 - Los assets se cargan enteros en memoria.
@@ -2963,5 +2977,6 @@ La primera meta no es implementar todo Tauri. Es demostrar una aplicación React
 | 23-12-2026 | Se redacta el ADR 0002 sobre Avaje Webview y la contribución aguas arriba, y se enlaza desde 3.5, 12.2 y 15. | Propuesto; incidencia y PR sin abrir; macOS y Windows sin validar |
 | 23-12-2026 | Se aprueba el diseño de `webview-api` y se implementa en `framework/`; 19 comprobaciones en JVM y Native Image. Se registran el requisito de `--exclude-config` y los límites actuales en 0, 3.8 y 15. | Código inicial; macOS y Windows sin soporte |
 | 23-12-2026 | Se añaden a 3.8 las 25 comprobaciones con tres formas de cierre, el comportamiento de ventana y cola, la corrección de la caída con `SIGTERM` y la medición de `webview-demo` frente al slice. | Sustituye las 19 comprobaciones y varios límites de la entrada anterior; sin cambios de decisión |
+| 23-12-2026 | Se añade a 3.8 la CSP implementada, sus 312 comprobaciones, los hallazgos sobre el proceso web y `[::1]`, y lo que queda sin probar. | Sustituye el límite «sin CSP»; diseño de CSP y modo desarrollo aprobado el mismo día |
 
 **Regla de mantenimiento:** cada cambio de alcance, decisión aprobada, propuesta relevante o evidencia que modifique el diseño debe registrarse aquí y en la sección correspondiente. Mantener explícita la diferencia entre confirmado, propuesto, por validar y pendiente de decisión.

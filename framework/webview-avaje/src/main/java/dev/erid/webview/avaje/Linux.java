@@ -27,12 +27,15 @@ final class Linux {
   static final String ORIGIN = "erid://localhost";
 
   private static AssetLoader assets;
+  private static String contentSecurityPolicy;
 
   private static final Linker LINKER = Linker.nativeLinker();
   private static final SymbolLookup WEBKIT = library("libwebkitgtk-6.0.so.4");
   private static final SymbolLookup GLIB = library("libglib-2.0.so.0");
   private static final SymbolLookup GIO = library("libgio-2.0.so.0");
   private static final SymbolLookup GOBJECT = library("libgobject-2.0.so.0");
+  private static final SymbolLookup SOUP = library("libsoup-3.0.so.0");
+  private static final int SOUP_MESSAGE_HEADERS_RESPONSE = 1;
 
   private static final MethodHandle GET_URI =
       function(WEBKIT, "webkit_uri_scheme_request_get_uri", ADDRESS, ADDRESS);
@@ -47,6 +50,12 @@ final class Linux {
       procedure(WEBKIT, "webkit_uri_scheme_response_set_status", ADDRESS, JAVA_INT, ADDRESS);
   private static final MethodHandle SET_TYPE =
       procedure(WEBKIT, "webkit_uri_scheme_response_set_content_type", ADDRESS, ADDRESS);
+  private static final MethodHandle HEADERS_NEW =
+      function(SOUP, "soup_message_headers_new", ADDRESS, JAVA_INT);
+  private static final MethodHandle HEADERS_APPEND =
+      procedure(SOUP, "soup_message_headers_append", ADDRESS, ADDRESS, ADDRESS);
+  private static final MethodHandle SET_HEADERS =
+      procedure(WEBKIT, "webkit_uri_scheme_response_set_http_headers", ADDRESS, ADDRESS);
   private static final MethodHandle FINISH =
       procedure(WEBKIT, "webkit_uri_scheme_request_finish_with_response", ADDRESS, ADDRESS);
   private static final MethodHandle UNREF = procedure(GOBJECT, "g_object_unref", ADDRESS);
@@ -66,8 +75,9 @@ final class Linux {
   }
 
   /** Llamar en el hilo de la interfaz, con GTK ya iniciado y antes de navegar. */
-  static void serve(AssetLoader loader) {
+  static void serve(AssetLoader loader, String policy) {
     assets = loader;
+    contentSecurityPolicy = policy;
     try {
       var arena = Arena.global();
       var scheme = arena.allocateFrom("erid");
@@ -131,11 +141,21 @@ final class Linux {
       var response = (MemorySegment) RESPONSE_NEW.invokeExact(stream, (long) body.length);
       SET_STATUS.invokeExact(response, status, MemorySegment.NULL);
       SET_TYPE.invokeExact(response, arena.allocateFrom(type));
+      // Van en todas las respuestas, también las de error. WebKit se queda con las cabeceras.
+      var headers = (MemorySegment) HEADERS_NEW.invokeExact(SOUP_MESSAGE_HEADERS_RESPONSE);
+      header(arena, headers, "Content-Security-Policy", contentSecurityPolicy);
+      header(arena, headers, "X-Content-Type-Options", "nosniff");
+      SET_HEADERS.invokeExact(response, headers);
       FINISH.invokeExact(request, response);
       UNREF.invokeExact(response);
       UNREF.invokeExact(stream);
       BYTES_UNREF.invokeExact(bytes);
     }
+  }
+
+  private static void header(Arena arena, MemorySegment headers, String name, String value)
+      throws Throwable {
+    HEADERS_APPEND.invokeExact(headers, arena.allocateFrom(name), arena.allocateFrom(value));
   }
 
   private static SymbolLookup library(String name) {

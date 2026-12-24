@@ -275,7 +275,7 @@ Código en `framework/` (`webview-api`, `webview-avaje`, `webview-demo`, SDK en 
 - El build de cada aplicación debe pasar a `native-image` `--exclude-config .*avaje-webview.*\.jar /META-INF/native-image/.*`: GraalVM no admite esa opción desde una biblioteca. Dejará de hacer falta cuando Avaje corrija su metadata.
 - `onReady` se invoca en cada llamada a `ready()`, también tras recargar la página.
 - Solo se navega dentro de `erid://localhost/`. Quedan bloqueados también los marcos ajenos, `about:srcdoc` incluido, y las ventanas nuevas.
-- El bloqueo es de navegación: `fetch`, imágenes o scripts externos siguen permitidos mientras no haya CSP.
+- El bloqueo de navegación no cubre `fetch`, imágenes ni scripts externos; de eso se encarga la CSP ([`csp-and-dev-mode.md`](csp-and-dev-mode.md)).
 - La cola previa a `ready()` admite 1000 eventos; al llenarse descarta los más antiguos y lo registra una vez.
 - `onCloseRequested` veta o permite el cierre del usuario; `close()` no lo consulta; si lanza una excepción, la ventana se cierra.
 - Tras recargar vuelve a haber cola y `onReady` se invoca de nuevo. Un evento emitido durante la recarga, antes de que cargue la página nueva, puede perderse.
@@ -286,7 +286,7 @@ Código en `framework/` (`webview-api`, `webview-avaje`, `webview-demo`, SDK en 
 
 ## Fuera de la v0.1
 
-CSP, rangos HTTP, varias ventanas, menús, diálogos, cancelación y plazos de comandos, y permisos por comando.
+Rangos HTTP, varias ventanas, menús, diálogos, cancelación y plazos de comandos, y permisos por comando.
 
 ## Sin probar
 

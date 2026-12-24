@@ -8,8 +8,8 @@ function App() {
   useEffect(() => {
     const off = on<{ desde: string }>("welcome", (e) => setWelcome(`evento desde ${e.desde}`));
     requestAnimationFrame(() => void invoke("firstFrame"));
-    void invoke<string | null>("config").then((foreignUrl) => {
-      if (foreignUrl) void selfTest(foreignUrl);
+    void invoke<{ foreign: string; allowed: string } | null>("config").then((servers) => {
+      if (servers) void selfTest(servers.foreign, servers.allowed);
       else ready();
     });
     return off;

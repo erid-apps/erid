@@ -10,6 +10,7 @@ public record Application(
     AppId id,
     WindowConfig window,
     AssetLoader assets,
+    ContentSecurity contentSecurity,
     Map<String, Command> commands,
     Consumer<Window> onReady,
     Predicate<Window> onCloseRequested) {
@@ -23,6 +24,7 @@ public record Application(
     private final Map<String, Command> commands = new HashMap<>();
     private WindowConfig window;
     private AssetLoader assets;
+    private ContentSecurity contentSecurity = ContentSecurity.strict();
     private Consumer<Window> onReady = _ -> {};
     private Predicate<Window> onCloseRequested = _ -> true;
 
@@ -37,6 +39,12 @@ public record Application(
 
     public Builder assets(AssetLoader assets) {
       this.assets = assets;
+      return this;
+    }
+
+    /** Por defecto, {@link ContentSecurity#strict()}. */
+    public Builder contentSecurity(ContentSecurity contentSecurity) {
+      this.contentSecurity = Objects.requireNonNull(contentSecurity);
       return this;
     }
 
@@ -64,6 +72,7 @@ public record Application(
           id,
           window != null ? window : WindowConfig.of(id.value()),
           Objects.requireNonNull(assets, "falta assets(...)"),
+          contentSecurity,
           Map.copyOf(commands),
           onReady,
           onCloseRequested);

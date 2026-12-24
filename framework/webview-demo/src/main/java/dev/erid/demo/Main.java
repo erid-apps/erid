@@ -6,6 +6,8 @@ import dev.erid.webview.Asset;
 import dev.erid.webview.AssetLoader;
 import dev.erid.webview.Command;
 import dev.erid.webview.CommandException;
+import dev.erid.webview.ContentSecurity;
+import dev.erid.webview.ContentSecurity.Resource;
 import dev.erid.webview.Erid;
 import dev.erid.webview.Window;
 import dev.erid.webview.WindowConfig;
@@ -30,6 +32,7 @@ public final class Main {
       "html", "text/html", "js", "text/javascript", "css", "text/css");
 
   private static final AtomicInteger foreignHits = new AtomicInteger();
+  private static final AtomicInteger allowedHits = new AtomicInteger();
   private static volatile boolean passed;
 
   // Estado de las pruebas de ventana. closeChecks y titleSeen se escriben en el hilo de la ventana.
@@ -44,14 +47,25 @@ public final class Main {
   public static void main(String[] args) throws IOException {
     var ending = System.getenv("ERID_SELF_TEST");
     boolean selfTest = ending != null;
-    var foreign = selfTest ? foreignServer() : null;
-    var foreignUrl = foreign == null ? "" : "http://127.0.0.1:" + foreign.getAddress().getPort() + "/";
+    // Dos servidores locales: uno ajeno y otro que la política permite en CONNECT e IMAGE.
+    var foreign = selfTest ? testServer(foreignHits) : null;
+    var allowed = selfTest ? testServer(allowedHits) : null;
+    var policy = ContentSecurity.strict();
+    boolean policyApiPassed = true;
+    if (selfTest) {
+      policyApiPassed = PolicyChecks.run();
+      policy = policy.allow(Resource.CONNECT, origin(allowed)).allow(Resource.IMAGE, origin(allowed));
+    }
+    var config = selfTest
+        ? "{\"foreign\":\"" + origin(foreign) + "/\",\"allowed\":\"" + origin(allowed) + "/\"}"
+        : "null";
     var watchdog = new AtomicInteger();
 
     Erid.run(Application.builder("dev.erid.demo")
         .window(new WindowConfig("Erid · demo", 720, 520, true, selfTest))
         .assets(classpath("/web"))
-        .command("config", _ -> selfTest ? "\"" + foreignUrl + "\"" : "null")
+        .contentSecurity(policy)
+        .command("config", _ -> config)
         // framework/measure.py cronometra hasta esta línea.
         .command("firstFrame", _ -> {
           System.out.println("READY");
@@ -62,6 +76,7 @@ public final class Main {
         .command("nothing", _ -> null)
         .command("notJson", _ -> "esto no es JSON")
         .command("foreignHits", _ -> Integer.toString(foreignHits.get()))
+        .command("allowedHits", _ -> Integer.toString(allowedHits.get()))
         .command("expected", _ -> {
           throw new CommandException("division_by_zero", "no se puede dividir entre cero");
         })
@@ -133,13 +148,14 @@ public final class Main {
 
     if (foreign != null) {
       foreign.stop(0);
+      allowed.stop(0);
       System.out.println("peticiones al servidor ajeno: " + foreignHits.get());
       // Con "program" close() no consulta: queda la única consulta del cierre vetado.
       int expectedChecks = ending.equals("program") ? 1 : 2;
       boolean closedWell = !timedOut && closeChecks.get() == expectedChecks;
       System.out.println((closedWell ? "OK    " : "FALLO ") + "cierre '" + ending + "' -> "
           + closeChecks.get() + " consultas");
-      System.exit(passed && closedWell && foreignHits.get() == 0 ? 0 : 1);
+      System.exit(passed && policyApiPassed && closedWell && foreignHits.get() == 0 ? 0 : 1);
     }
   }
 
@@ -156,13 +172,15 @@ public final class Main {
     });
   }
 
-  private static HttpServer foreignServer() throws IOException {
+  private static HttpServer testServer(AtomicInteger hits) throws IOException {
     var server = HttpServer.create(
         new InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), 0);
     server.createContext("/", exchange -> {
-      foreignHits.incrementAndGet();
+      hits.incrementAndGet();
       var body = "<h1>página ajena</h1>".getBytes();
       exchange.getResponseHeaders().add("Content-Type", "text/html");
+      // Sin esto CORS impediría leer la respuesta aunque la política permita pedirla.
+      exchange.getResponseHeaders().add("Access-Control-Allow-Origin", "erid://localhost");
       exchange.sendResponseHeaders(200, body.length);
       try (var out = exchange.getResponseBody()) {
         out.write(body);
@@ -170,6 +188,10 @@ public final class Main {
     });
     server.start();
     return server;
+  }
+
+  private static String origin(HttpServer server) {
+    return "http://127.0.0.1:" + server.getAddress().getPort();
   }
 
   /** Recursos bajo {@code root}; solo extensiones conocidas, así no se sirven directorios. */

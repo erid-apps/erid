@@ -2,7 +2,7 @@ import { EridError, invoke, on, ready } from "../../../js/erid";
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-export async function selfTest(foreignUrl: string) {
+export async function selfTest(foreignUrl: string, allowedUrl: string) {
   // La página se recarga a mitad de la prueba; los resultados anteriores viajan en sessionStorage.
   const saved = sessionStorage.getItem("results");
   const results: string[] = saved ? JSON.parse(saved) : [];
@@ -19,6 +19,7 @@ export async function selfTest(foreignUrl: string) {
       await afterReload(check);
     } else {
       await firstLoad(foreignUrl, check, failure);
+      await contentPolicy(foreignUrl, allowedUrl, check);
       // Un comando que responde cuando la página que lo pidió ya no existe.
       void invoke("slow");
       sessionStorage.setItem("results", JSON.stringify(results));
@@ -118,6 +119,84 @@ async function firstLoad(
   check("asset inexistente", missing === 404, missing);
 
   await navigationIsBlocked(foreignUrl, check);
+}
+
+/**
+ * Cada bloqueo exige dos cosas: que no llegue ninguna petición y que WebKit anuncie la violación
+ * de la directiva esperada, para no confundir la política con un error de red.
+ */
+async function contentPolicy(foreign: string, allowed: string, check: Check) {
+  const violations: string[] = [];
+  document.addEventListener("securitypolicyviolation", (e) => violations.push(e.effectiveDirective));
+  const added: Element[] = [];
+  const add = (tag: string, props: object) => {
+    const element = document.body.appendChild(Object.assign(document.createElement(tag), props));
+    added.push(element);
+    return element;
+  };
+  const attempt = async (hitsCommand: string, action: () => unknown) => {
+    const before = await invoke<number>(hitsCommand);
+    violations.length = 0;
+    try {
+      // Muchos intentos fallan con una excepción o no terminan nunca: lo que importa es el efecto.
+      await Promise.race([action(), wait(300)]);
+    } catch {}
+    await wait(300);
+    // Lo insertado no debe afectar al intento siguiente (un <base> ajeno, por ejemplo).
+    added.splice(0).forEach((element) => element.remove());
+    return (await invoke<number>(hitsCommand)) - before;
+  };
+  const blocked = async (name: string, directive: string, action: () => unknown, server = "foreignHits") => {
+    const hits = await attempt(server, action);
+    check(`política bloquea ${name}`, hits === 0 && violations.includes(directive),
+      `${hits} peticiones, ${violations.join() || "sin violación"}`);
+  };
+
+  await blocked("fetch", "connect-src", () => fetch(foreign));
+  await blocked("imagen", "img-src", () => add("img", { src: foreign + "a.png" }));
+  await blocked("script", "script-src-elem", () => add("script", { src: foreign + "a.js" }));
+  await blocked("hoja de estilos", "style-src-elem",
+    () => add("link", { rel: "stylesheet", href: foreign + "a.css" }));
+  await blocked("fuente", "font-src", () => new FontFace("x", `url(${foreign}a.woff2)`).load());
+  await blocked("vídeo", "media-src", () => add("video", { src: foreign + "a.mp4" }));
+  await blocked("WebSocket", "connect-src", () => new WebSocket(foreign.replace("http", "ws")));
+  await blocked("EventSource", "connect-src", () => new EventSource(foreign));
+  await blocked("sendBeacon", "connect-src", () => navigator.sendBeacon(foreign, "x"));
+  await blocked("marco", "frame-src", () => add("iframe", { src: foreign }));
+  await blocked("objeto", "object-src", () => add("object", { data: foreign + "a.bin" }));
+  await blocked("formulario", "form-action",
+    () => (add("form", { action: foreign, method: "post" }) as HTMLFormElement).submit());
+  await blocked("base ajena", "base-uri", () => add("base", { href: foreign }));
+  await blocked("script en línea", "script-src-elem",
+    () => add("script", { textContent: "window.inlineRan = true" }));
+  await blocked("eval", "script-src", () => (0, eval)("window.inlineRan = true"));
+  await blocked("estilo en línea", "style-src-elem",
+    () => add("style", { textContent: "body { color: red }" }));
+  check("nada en línea llegó a ejecutarse", !(window as any).inlineRan, String((window as any).inlineRan));
+
+  // La relajación abre exactamente lo pedido (CONNECT e IMAGE) y nada más.
+  let read = "";
+  const fetched = await attempt("allowedHits", async () => (read = await (await fetch(allowed)).text()));
+  check("permitido: fetch al origen añadido", fetched === 1 && read.includes("ajena"), `${fetched} peticiones`);
+  const image = await attempt("allowedHits", () => add("img", { src: allowed + "a.png" }));
+  check("permitido: imagen del origen añadido", image === 1, `${image} peticiones`);
+  await blocked("script del origen permitido", "script-src-elem",
+    () => add("script", { src: allowed + "a.js" }), "allowedHits");
+  await blocked("estilos del origen permitido", "style-src-elem",
+    () => add("link", { rel: "stylesheet", href: allowed + "a.css" }), "allowedHits");
+  await blocked("marco del origen permitido", "frame-src",
+    () => add("iframe", { src: allowed }), "allowedHits");
+
+  const pixel = "data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==";
+  const loaded = await new Promise<boolean>((resolve) => {
+    add("img", { src: pixel, onload: () => resolve(true), onerror: () => resolve(false) });
+  });
+  check("permitido: imagen data:", loaded, loaded);
+  const response = await fetch("index.html");
+  check("cabeceras en los assets",
+    response.headers.get("x-content-type-options") === "nosniff" &&
+      !!response.headers.get("content-security-policy")?.startsWith("default-src 'none'"),
+    response.headers.get("x-content-type-options"));
 }
 
 /** Cada intento apunta a un servidor local real, que cuenta las peticiones que recibe. */
