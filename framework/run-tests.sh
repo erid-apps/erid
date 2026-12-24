@@ -173,10 +173,11 @@ done
 # Defecto 1 (SIGABRT al salir). Los modos "return" y "return-user" de la autoprueba NO bastan para
 # vigilarlo: dejan assets cargándose (stuck.bin, slow.bin) cuyas referencias impiden la destrucción
 # que aborta, así que salen con 0 aunque falte System.exit(0). "exit" y "exit-user" solo cargan la
-# página y cierran. El aborto es intermitente: por eso se repite. Control negativo, a mano:
-# ERID_SCENARIO=exit ERID_SKIP_EXIT=1 (debe abortar o colgarse; con 2.54.3, 10 de 10 abortos en la
-# JVM). El close() tiene que llegar desde otro hilo: dentro de onReady no abortaba. exit-user solo
-# puede fallar donde el cierre por el usuario aborta (2.52.6; con 2.54.3, nunca).
+# página y cierran. El aborto es intermitente: por eso se repite. El control negativo (sin la
+# mitigación deben fallar) está en exit-control.sh, que la CI ejecuta. El close() tiene
+# que llegar desde otro hilo:
+# dentro de onReady no abortaba. Y sin mensajes a la página justo antes: un emit reciente oculta el
+# aborto (así "exit-user" no lo detectaba).
 clean_exit() { # $1 = escenario, $2 = etiqueta, $3 = repeticiones, $4 = registro; el resto, la orden
   scenario=$1 label=$2 times=$3 log=$4
   shift 4

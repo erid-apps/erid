@@ -259,7 +259,10 @@ public final class Main {
           if (failNextOnReady.getAndSet(false)) {
             throw new IllegalStateException("detalle-secreto");
           }
-          window.emit("welcome", "{\"desde\":\"onReady\"}");
+          // En "exit-user" no: un mensaje a la página justo antes de cerrar oculta el aborto al salir.
+          if (!"exit-user".equals(scenario)) {
+            window.emit("welcome", "{\"desde\":\"onReady\"}");
+          }
           if ("crash".equals(scenario)) {
             crash(window, pages.incrementAndGet());
           } else if ("exit".equals(scenario)) {

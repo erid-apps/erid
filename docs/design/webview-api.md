@@ -322,7 +322,7 @@ La aplicación debe llamar a `System.exit(0)` después de `Erid.run`, **cierre q
 
 En 2.52.6 el aborto sin la llamada es **muy frecuente pero intermitente**: en la segunda auditoría no salió limpia ninguna de 24, y en la cuarta salió limpia 1 de 8. Con ella todas salieron bien (24 de 24). En Native Image con 2.54.3 no se reprodujo (8 intentos por caso). Queda por resolver dentro del adaptador para que la aplicación no tenga que hacerlo.
 
-**Cómo se prueba:** los modos `return` y `return-user` de la autoprueba **no bastan** para detectar este fallo: dejan assets cargándose, cuyas referencias impiden la destrucción que aborta, y salen con 0 aunque falte la llamada. Para eso están `ERID_SCENARIO=exit` y `exit-user`, sin nada pendiente.
+**Cómo se prueba:** los modos `return` y `return-user` de la autoprueba **no bastan** para detectar este fallo: dejan assets cargándose, cuyas referencias impiden la destrucción que aborta, y salen con 0 aunque falte la llamada. Para eso están `ERID_SCENARIO=exit` y `exit-user`, sin nada pendiente ni mensajes a la página justo antes de cerrar (un `emit` reciente también oculta el aborto). La CI comprueba que sin la llamada fallan (`framework/exit-control.sh`).
 
 La mitigación es frágil: atender al bucle de GTK (`g_main_context_iteration`) después de cerrar la ventana hace que el proceso aborte aunque se llame a `System.exit`. Por eso el adaptador solo vacía la cola hacia el compositor (`gdk_display_flush`) antes de esperar a los comandos.
 
