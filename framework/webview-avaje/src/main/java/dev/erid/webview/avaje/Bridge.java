@@ -77,7 +77,8 @@ final class Bridge {
     long deadline = System.nanoTime() + limit.toNanos();
     while (running.get() > 0) {
       if (System.nanoTime() - deadline >= 0) {
-        LOG.log(System.Logger.Level.WARNING, "se cierra con " + running.get()
+        // A stderr y no al logger: con SIGTERM, java.util.logging puede haberse apagado ya.
+        System.err.println("erid: se cierra con " + running.get()
             + " comando(s) sin terminar tras " + limit.toSeconds() + " s");
         return;
       }

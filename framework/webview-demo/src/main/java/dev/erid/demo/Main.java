@@ -33,7 +33,8 @@ import java.util.concurrent.atomic.AtomicInteger;
  * mismo camino que una aplicación normal; "return-user" es lo mismo cerrando como el usuario). "stuck" deja al cerrar un comando que no termina a
  * tiempo. "watch" deja solo un comando en bucle que termina al ver {@code isClosed()}.
  * ERID_EXIT_FROM ("ready", "close" o "command"), sin autoprueba, llama a System.exit desde
- * onReady, onCloseRequested o un comando para medir cuánto tarda en salir. Con ERID_DEV_SERVER carga la interfaz desde Vite;
+ * onReady, onCloseRequested o un comando para medir cuánto tarda en salir. ERID_SCENARIO
+ * ("sigterm"), también sin autoprueba, prepara lo que run-tests.sh comprueba desde fuera. Con ERID_DEV_SERVER carga la interfaz desde Vite;
  * la autoprueba de ese modo es "dev".
  */
 public final class Main {
@@ -64,6 +65,7 @@ public final class Main {
     var ending = System.getenv("ERID_SELF_TEST");
     boolean selfTest = ending != null;
     var exitFrom = System.getenv("ERID_EXIT_FROM");
+    var scenario = System.getenv("ERID_SCENARIO");
     // Dos servidores locales: uno ajeno y otro que la política permite en CONNECT e IMAGE.
     var foreign = selfTest ? testServer(foreignHits) : null;
     var allowed = selfTest ? testServer(allowedHits) : null;
@@ -77,7 +79,7 @@ public final class Main {
     var config = selfTest
         ? "{\"foreign\":\"" + origin(foreign) + "/\",\"allowed\":\"" + origin(allowed)
             + "/\",\"devServer\":" + (devServer == null ? "null" : "\"" + devServer + "\"") + "}"
-        : "null";
+        : scenario != null ? "{\"scenario\":\"" + scenario + "\"}" : "null";
     var watchdog = new AtomicInteger();
 
     var application = Application.builder("dev.erid.demo")
@@ -92,6 +94,13 @@ public final class Main {
           if ("command".equals(exitFrom)) {
             exitNow();
           }
+          return null;
+        })
+        // Un comando que no termina a tiempo cuando llega SIGTERM.
+        .command("longTask", _ -> {
+          System.out.println("LONG");
+          System.out.flush();
+          Thread.sleep(20_000);
           return null;
         })
         .command("echo", Command.Invocation::argsJson)

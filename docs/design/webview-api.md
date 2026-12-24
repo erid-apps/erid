@@ -321,7 +321,7 @@ La mitigación es frágil: atender al bucle de GTK (`g_main_context_iteration`) 
 
 ## Comandos en curso al cerrar
 
-`Erid.run` espera hasta 5 s a los comandos que sigan en marcha; si vence el plazo, registra un aviso y continúa. Mientras espera, sus llamadas a `Window` no hacen nada. `System.exit` dentro de un comando retrasa la salida esos 5 s; para salir desde un comando, `window().close()`.
+`Erid.run` espera hasta 5 s a los comandos que sigan en marcha; si vence el plazo, escribe un aviso en `stderr` y continúa. También con `SIGTERM`: el proceso sale con código 143 a los ~5 s. Mientras espera, sus llamadas a `Window` no hacen nada. `System.exit` dentro de un comando retrasa la salida esos 5 s; para salir desde un comando, `window().close()`.
 
 `Window.isClosed()` devuelve `true` desde que comienza el cierre: al llamar a `close()`, cuando `onCloseRequested` permite el del usuario o al apagarse el proceso (`SIGTERM`, `System.exit`). Ocurre antes de la espera de 5 s, y no vuelve a `false`. Un comando de sondeo o vigilancia debe consultarlo y terminar:
 

@@ -14,6 +14,8 @@ public final class AvajeBackend implements WebViewBackend {
   private static final AtomicBoolean STARTED = new AtomicBoolean();
   private static final Duration COMMANDS_LIMIT = Duration.ofSeconds(5);
   private static final Duration GTK_LIMIT = Duration.ofSeconds(5);
+  // Para que, con comandos en curso, run() llegue a avisar antes de que el gancho suelte la JVM.
+  private static final Duration HOOK_MARGIN = Duration.ofSeconds(1);
 
   @Override
   public void run(Application application) {
@@ -86,7 +88,7 @@ public final class AvajeBackend implements WebViewBackend {
         // En secuencia: si el bucle no termina (System.exit desde onReady u onCloseRequested lo
         // deja bloqueado), nadie llegará a esperar a los comandos y no se suma otro plazo.
         if (loopEnded.await(GTK_LIMIT.toSeconds(), TimeUnit.SECONDS)) {
-          finished.await(COMMANDS_LIMIT.toSeconds(), TimeUnit.SECONDS);
+          finished.await(COMMANDS_LIMIT.plus(HOOK_MARGIN).toSeconds(), TimeUnit.SECONDS);
         }
       } catch (InterruptedException e) {
         Thread.currentThread().interrupt();

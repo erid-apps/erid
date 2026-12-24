@@ -89,6 +89,33 @@ for from in ready close command; do
     exit_from $from "Native Image" "$cache/fw-native-exit-$from.log" webview-demo/target/erid-demo
   fi
 done
+# SIGTERM con un comando de 20 s: se le espera 5 s, se avisa en stderr y se sale con 143.
+sigterm() { # $1 = etiqueta, $2 = registro; el resto, la orden
+  label=$1 log=$2
+  shift 2
+  ERID_SCENARIO=sigterm "$@" > "$log" 2> "$log.err" &
+  app=$!
+  for _ in $(seq 100); do grep -q '^LONG' "$log" && break; sleep 0.2; done
+  start=$(date +%s%3N)
+  kill -TERM $app 2>/dev/null
+  (sleep 20; kill -KILL $app 2>/dev/null) > /dev/null 2>&1 &
+  guard=$!
+  wait $app
+  code=$?
+  ms=$(($(date +%s%3N) - start))
+  kill $guard 2>/dev/null
+  if [ $code -eq 143 ] && [ $ms -ge 4500 ] && [ $ms -lt 7500 ] \
+      && grep -q 'comando(s) sin terminar' "$log.err"; then
+    echo "OK    $label: SIGTERM con un comando en curso sale con 143 en $ms ms y avisa"
+  else
+    echo "FALLO $label: SIGTERM, código $code, $ms ms, avisos: $(grep -c 'sin terminar' "$log.err")"; status=1
+  fi
+}
+echo "--- SIGTERM con un comando en curso"
+sigterm JVM "$cache/fw-jvm-sigterm.log" java --enable-native-access=ALL-UNNAMED -cp "$cp" dev.erid.demo.Main
+if [ $native = 1 ]; then
+  sigterm "Native Image" "$cache/fw-native-sigterm.log" webview-demo/target/erid-demo
+fi
 # Modo desarrollo: Vite en un puerto propio; si está ocupado, la prueba falla en vez de usar otro.
 port=5179
 dev="$(pwd)/webview-demo/frontend/dev-test"
