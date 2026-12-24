@@ -8,6 +8,10 @@
   </parent>
   <artifactId>webview-avaje</artifactId>
 
+  <properties>
+    <unitChecks>dev.erid.webview.avaje.AvajeUnitChecks</unitChecks>
+  </properties>
+
   <dependencies>
     <dependency>
       <groupId>dev.erid</groupId>
@@ -20,4 +24,12 @@
       <version>1.0-RC1</version>
     </dependency>
   </dependencies>
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.codehaus.mojo</groupId>
+        <artifactId>exec-maven-plugin</artifactId>
+      </plugin>
+    </plugins>
+  </build>
 </project>

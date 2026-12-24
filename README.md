@@ -82,6 +82,12 @@ Las pruebas sin ventana (no necesitan pantalla ni WebKit) se pueden correr solas
 ./vertical-slice/env.sh framework/run-tests.sh --unit
 ```
 
+Con Maven, `mvn test` (o `mvn -o test` sin red) ejecuta esas mismas pruebas unitarias y nada más; las de ventana solo están en `run-tests.sh`:
+
+```sh
+./vertical-slice/env.sh sh -c 'cd framework && mvn -o test'
+```
+
 ## Licencia
 
 [Apache License 2.0](LICENSE).

@@ -29,7 +29,8 @@ if [ $unit_only = 0 ]; then
   (cd webview-demo/frontend && pnpm install $pnpm_offline --frozen-lockfile && pnpm build) > "$cache/fw-front.log" 2>&1 \
     || { tail -20 "$cache/fw-front.log"; exit 1; }
 fi
-mvn -B -ntp $mvn_offline $profile -Dmaven.repo.local="$m2" package > "$cache/fw-build.log" 2>&1 \
+# -DskipTests: las unitarias se ejecutan abajo, una sola vez y con su salida a la vista.
+mvn -B -ntp $mvn_offline $profile -Dmaven.repo.local="$m2" -DskipTests package > "$cache/fw-build.log" 2>&1 \
   || { grep -E "ERROR|^Error" "$cache/fw-build.log" | head -20; exit 1; }
 grep -E "Finished generating" "$cache/fw-build.log"
 cp="webview-demo/target/webview-demo-0.1.0-SNAPSHOT.jar:webview-api/target/webview-api-0.1.0-SNAPSHOT.jar"
