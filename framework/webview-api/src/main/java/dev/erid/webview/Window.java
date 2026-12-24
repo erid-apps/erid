@@ -11,4 +11,15 @@ public interface Window {
   void setTitle(String title);
 
   void close();
+
+  /**
+   * Devuelve true desde que <em>comienza</em> el cierre: al llamar a {@link #close()}, cuando
+   * {@code onCloseRequested} permite el del usuario o al apagarse el proceso ({@code SIGTERM},
+   * {@code System.exit}). Es antes de que {@link Erid#run} espere a los comandos en curso, y no
+   * vuelve a false. Con un veto sigue en false.
+   *
+   * <p>Un comando de sondeo o vigilancia debe consultarlo en su bucle y terminar: Erid no
+   * interrumpe hilos, y un comando sin fin retrasa el cierre hasta agotar el plazo.
+   */
+  boolean isClosed();
 }

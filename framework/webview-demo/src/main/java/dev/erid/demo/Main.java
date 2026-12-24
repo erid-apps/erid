@@ -31,7 +31,8 @@ import java.util.concurrent.atomic.AtomicInteger;
  * cómo termina: "user" (cierre permitido), "program" ({@code close()} con veto activo), "error"
  * (la comprobación de cierre lanza una excepción) o "return" (como "program", pero saliendo por el
  * mismo camino que una aplicación normal). "stuck" deja al cerrar un comando que no termina a
- * tiempo. ERID_EXIT_FROM ("ready", "close" o "command"), sin autoprueba, llama a System.exit desde
+ * tiempo. "watch" deja solo un comando en bucle que termina al ver {@code isClosed()}.
+ * ERID_EXIT_FROM ("ready", "close" o "command"), sin autoprueba, llama a System.exit desde
  * onReady, onCloseRequested o un comando para medir cuánto tarda en salir. Con ERID_DEV_SERVER carga la interfaz desde Vite;
  * la autoprueba de ese modo es "dev".
  */
@@ -52,6 +53,8 @@ public final class Main {
   private static volatile boolean timedOut;
   private static volatile boolean lingered;
   private static volatile long reportedAt;
+  private static volatile long watchEndedAt;
+  private static volatile boolean lingerSawClosed;
   private static final AtomicBoolean failNextOnReady = new AtomicBoolean();
 
   private Main() {}
@@ -140,10 +143,23 @@ public final class Main {
         })
         // Sigue en marcha cuando la ventana ya se ha cerrado.
         .command("linger", call -> {
+          if (ending.equals("watch")) {
+            return null;
+          }
           Thread.sleep(ending.equals("stuck") ? 30_000 : 1_500);
+          lingerSawClosed = call.window().isClosed();
           call.window().setTitle("tarde");
           call.window().emit("late", "null");
           lingered = true;
+          return null;
+        })
+        .command("isClosed", call -> Boolean.toString(call.window().isClosed()))
+        // Como un sondeo o una vigilancia: solo termina si la ventana avisa de que se cierra.
+        .command("watch", call -> {
+          while (!call.window().isClosed()) {
+            Thread.sleep(20);
+          }
+          watchEndedAt = System.nanoTime();
           return null;
         })
         .command("nullTitle", call -> {
@@ -223,7 +239,7 @@ public final class Main {
       // Con "program" close() no consulta: queda la única consulta del cierre vetado.
       int expectedChecks = switch (ending) {
         case "dev" -> 0;
-        case "program", "return", "stuck" -> 1;
+        case "program", "return", "stuck", "watch" -> 1;
         default -> 2;
       };
       boolean closedWell = !timedOut && closeChecks.get() == expectedChecks;
@@ -232,11 +248,17 @@ public final class Main {
       boolean waited = true;
       if (!ending.equals("dev")) {
         long millis = (System.nanoTime() - reportedAt) / 1_000_000;
-        boolean stuck = ending.equals("stuck");
-        waited = stuck ? !lingered && millis >= 4_900 && millis < 9_000 : lingered;
-        System.out.println((waited ? "OK    " : "FALLO ")
-            + (stuck ? "el cierre no espera más de 5 s" : "el cierre espera al comando en curso")
-            + " -> " + millis + " ms");
+        long watched = (watchEndedAt - reportedAt) / 1_000_000;
+        waited = check("isClosed() termina un comando en bucle", watchEndedAt != 0 && watched < 1_000,
+            watchEndedAt == 0 ? "no terminó" : watched + " ms");
+        waited &= switch (ending) {
+          case "watch" -> check("con solo el bucle, el cierre no agota el plazo", millis < 2_000,
+              millis + " ms");
+          case "stuck" -> check("el cierre no espera más de 5 s",
+              !lingered && millis >= 4_900 && millis < 9_000, millis + " ms");
+          default -> check("el cierre espera al comando en curso, que ve isClosed()",
+              lingered && lingerSawClosed, millis + " ms");
+        };
       }
       boolean success =
           passed && policyApiPassed && closedWell && waited && foreignHits.get() == 0;
@@ -246,6 +268,11 @@ public final class Main {
     }
     // Provisional: sin esto, en la JVM el proceso puede abortar al salir (ver Erid.run).
     System.exit(0);
+  }
+
+  private static boolean check(String name, boolean ok, String seen) {
+    System.out.println((ok ? "OK    " : "FALLO ") + name + " -> " + seen);
+    return ok;
   }
 
   private static void exitNow() {

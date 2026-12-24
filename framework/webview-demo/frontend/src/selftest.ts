@@ -32,6 +32,7 @@ export async function selfTest(foreignUrl: string, allowedUrl: string) {
     results.push(`FALLO excepción -> ${e}`);
   }
   sessionStorage.removeItem("results");
+  void invoke("watch"); // en bucle hasta que isClosed()
   void invoke("linger"); // sigue en curso al cerrar: Java comprueba que se le espera
   await invoke("report", results.join("\n").replace(/["\\]/g, "'"));
   ready(); // en los modos "user" y "error", onReady pide aquí el cierre
@@ -72,6 +73,8 @@ async function afterReload(check: Check) {
   await wait(500);
   const vetoed = await invoke<{ closeChecks: number }>("windowState");
   check("onCloseRequested veta el cierre", vetoed.closeChecks === 1, `${vetoed.closeChecks} consulta`);
+  const stillOpen = await invoke<boolean>("isClosed");
+  check("isClosed() sigue en false tras un veto", stillOpen === false, stillOpen);
 }
 
 async function firstLoad(
@@ -103,6 +106,7 @@ async function firstLoad(
   const echoed = await invoke<typeof odd>("echo", odd);
   check("datos de ida y vuelta", echoed.texto === odd.texto, echoed.texto);
   check("resultado nulo", (await invoke("nothing")) === null, "null");
+  check("isClosed() es false con la ventana abierta", (await invoke("isClosed")) === false, "false");
 
   const expected = await failure("expected");
   check("CommandException llega con código y mensaje",

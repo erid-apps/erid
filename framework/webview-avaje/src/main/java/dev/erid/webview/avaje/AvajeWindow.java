@@ -20,7 +20,8 @@ final class AvajeWindow implements Window {
   private final ArrayDeque<String> waitingForReady = new ArrayDeque<>();
   private boolean overflowReported;
   private boolean ready;
-  private boolean closed;
+  // volatile: isClosed() lo lee sin bloqueo desde cualquier hilo.
+  private volatile boolean closed;
 
   AvajeWindow(Webview view) {
     this.view = view;
@@ -59,6 +60,11 @@ final class AvajeWindow implements Window {
       closed = true;
       dispatch(view::close);
     }
+  }
+
+  @Override
+  public boolean isClosed() {
+    return closed;
   }
 
   /** Respuesta a una llamada: no espera a ready(). */
