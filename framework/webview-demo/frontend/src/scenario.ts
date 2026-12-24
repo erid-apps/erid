@@ -10,4 +10,8 @@ export async function scenario(name: string) {
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
   ready();
+  if (name === "exit-user") {
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    ready();
+  }
 }

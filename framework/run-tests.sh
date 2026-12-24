@@ -152,6 +152,32 @@ early_crash early-crash-dev JVM "$cache/fw-jvm-early-dev.log" java --enable-nati
 if [ $native = 1 ]; then
   early_crash early-crash "Native Image" "$cache/fw-native-early.log" webview-demo/target/erid-demo
 fi
+# Defecto 1 (SIGABRT al salir). Los modos "return" y "return-user" de la autoprueba NO bastan para
+# vigilarlo: dejan assets cargándose (stuck.bin, slow.bin) cuyas referencias impiden la destrucción
+# que aborta, así que salen con 0 aunque falte System.exit(0). "exit" y "exit-user" solo cargan la
+# página y cierran. El aborto es intermitente: por eso se repite. Control negativo, a mano:
+# ERID_SCENARIO=exit ERID_SKIP_EXIT=1 (debe abortar o colgarse; con 2.54.3, 10 de 10 abortos en la
+# JVM). El close() tiene que llegar desde otro hilo: dentro de onReady no abortaba. exit-user solo
+# puede fallar donde el cierre por el usuario aborta (2.52.6; con 2.54.3, nunca).
+clean_exit() { # $1 = escenario, $2 = etiqueta, $3 = repeticiones, $4 = registro; el resto, la orden
+  scenario=$1 label=$2 times=$3 log=$4
+  shift 4
+  bad=0
+  for _ in $(seq "$times"); do
+    ERID_SCENARIO=$scenario timeout 30 "$@" > "$log" 2>&1 || bad=$((bad + 1))
+  done
+  if [ $bad -eq 0 ]; then
+    echo "OK    $label: $scenario, $times de $times salidas limpias"
+  else
+    echo "FALLO $label: $scenario, $bad de $times salidas mal"; status=1
+  fi
+}
+for scenario in exit exit-user; do
+  clean_exit $scenario JVM 8 "$cache/fw-jvm-$scenario.log" java --enable-native-access=ALL-UNNAMED -cp "$cp" dev.erid.demo.Main
+  if [ $native = 1 ]; then
+    clean_exit $scenario "Native Image" 2 "$cache/fw-native-$scenario.log" webview-demo/target/erid-demo
+  fi
+done
 # Modo desarrollo: Vite en un puerto propio; si está ocupado, la prueba falla en vez de usar otro.
 port=5179
 dev="$(pwd)/webview-demo/frontend/dev-test"

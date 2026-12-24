@@ -34,7 +34,7 @@ import java.util.concurrent.atomic.AtomicInteger;
  * tiempo. "watch" deja solo un comando en bucle que termina al ver {@code isClosed()}.
  * ERID_EXIT_FROM ("ready", "close" o "command"), sin autoprueba, llama a System.exit desde
  * onReady, onCloseRequested o un comando para medir cuánto tarda en salir. ERID_SCENARIO
- * ("sigterm", "crash", "early-crash" o "early-crash-dev"), también sin autoprueba, prepara lo que
+ * ("sigterm", "crash", "early-crash", "early-crash-dev", "exit" o "exit-user"), también sin autoprueba, prepara lo que
  * run-tests.sh comprueba desde fuera. Con ERID_DEV_SERVER carga la interfaz desde Vite;
  * la autoprueba de ese modo es "dev".
  */
@@ -230,6 +230,17 @@ public final class Main {
           window.emit("welcome", "{\"desde\":\"onReady\"}");
           if ("crash".equals(scenario)) {
             crash(window, pages.incrementAndGet());
+          } else if ("exit".equals(scenario)) {
+            // Desde otro hilo y con la página ya quieta, como un comando real. Llamado aquí mismo,
+            // el proceso no abortaba aunque faltara System.exit.
+            Thread.ofVirtual().start(() -> {
+              pause(1_000);
+              window.close();
+            });
+          } else if ("exit-user".equals(scenario) && pages.incrementAndGet() == 2) {
+            // La página llama a ready() otra vez al cabo de un segundo: entonces se cierra.
+            closePolicy = "allow";
+            Gtk.userClose();
           } else if (scenario != null && scenario.startsWith("early-crash")) {
             pages.incrementAndGet();
             window.close();
@@ -308,6 +319,11 @@ public final class Main {
       if (!success || !ending.startsWith("return")) {
         System.exit(success ? 0 : 1);
       }
+    }
+    // Solo para el control negativo de los escenarios "exit": sin la mitigación deben fallar.
+    if (scenario != null && scenario.startsWith("exit") && System.getenv("ERID_SKIP_EXIT") != null) {
+      System.out.println("sin System.exit");
+      return;
     }
     // Provisional: sin esto, en la JVM el proceso puede abortar al salir (ver Erid.run).
     System.exit(0);
