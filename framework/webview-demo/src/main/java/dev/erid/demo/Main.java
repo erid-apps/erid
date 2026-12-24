@@ -11,6 +11,7 @@ import dev.erid.webview.ContentSecurity.Resource;
 import dev.erid.webview.Erid;
 import dev.erid.webview.Window;
 import dev.erid.webview.WindowConfig;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
@@ -46,6 +47,7 @@ public final class Main {
   private static volatile String closePolicy = "veto";
   private static volatile String titleSeen = "";
   private static volatile boolean timedOut;
+  private static final AtomicBoolean failNextOnReady = new AtomicBoolean();
 
   private Main() {}
 
@@ -126,6 +128,21 @@ public final class Main {
           }
           return null;
         })
+        .command("nullTitle", call -> {
+          try {
+            call.window().setTitle(null);
+            return "false";
+          } catch (NullPointerException e) {
+            return "true";
+          }
+        })
+        .command("nullCode", _ -> {
+          throw new CommandException(null, "detalle-secreto");
+        })
+        .command("failNextOnReady", _ -> {
+          failNextOnReady.set(true);
+          return null;
+        })
         .command("setTitle", call -> {
           call.window().setTitle("Erid · título cambiado");
           return null;
@@ -154,6 +171,9 @@ public final class Main {
           return closePolicy.equals("allow");
         })
         .onReady(window -> {
+          if (failNextOnReady.getAndSet(false)) {
+            throw new IllegalStateException("detalle-secreto");
+          }
           window.emit("welcome", "{\"desde\":\"onReady\"}");
           if (selfTest && watchdog.getAndIncrement() == 0) {
             closeAfterTimeout(window);
@@ -229,6 +249,13 @@ public final class Main {
   /** Recursos bajo {@code root}; solo extensiones conocidas, así no se sirven directorios. */
   private static AssetLoader classpath(String root) {
     return path -> {
+      // Casos que solo provoca la autoprueba.
+      if (path.equals("/boom.js")) {
+        throw new AssertionError("fallo provocado en AssetLoader");
+      }
+      if (path.equals("/sin-tipo.bin")) {
+        return Optional.of(new Asset(null, -1, () -> new ByteArrayInputStream(new byte[] {1})));
+      }
       var type = TYPES.get(path.substring(path.lastIndexOf('.') + 1));
       URL url = type == null ? null : Main.class.getResource(root + path);
       return Optional.ofNullable(url).map(found -> new Asset(type, -1, found::openStream));

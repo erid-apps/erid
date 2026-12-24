@@ -6,7 +6,6 @@ import static java.lang.foreign.ValueLayout.JAVA_LONG;
 
 import dev.erid.webview.Asset;
 import dev.erid.webview.AssetLoader;
-import java.io.IOException;
 import java.lang.foreign.Arena;
 import java.lang.foreign.FunctionDescriptor;
 import java.lang.foreign.Linker;
@@ -16,7 +15,6 @@ import java.lang.foreign.SymbolLookup;
 import java.lang.invoke.MethodHandle;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
-import java.net.URI;
 
 /**
  * Lo específico de WebKitGTK por FFM: nombre de la aplicación y esquema {@code erid://} en el
@@ -95,39 +93,68 @@ final class Linux {
     }
   }
 
-  /** Upcall de WebKit. No puede dejar escapar excepciones: cerrarían el proceso. */
+  /**
+   * Upcall de WebKit. No puede dejar escapar nada (cerraría el proceso) ni dejar la petición sin
+   * respuesta (la página esperaría para siempre): cualquier fallo, también un {@link Error}, es 500.
+   */
   private static void request(MemorySegment request, MemorySegment userData) {
     try {
-      var uri = URI.create(((MemorySegment) GET_URI.invokeExact(request))
-          .reinterpret(Long.MAX_VALUE).getString(0));
-      int status = 404;
-      String type = "text/plain";
-      byte[] body = new byte[0];
-      try {
-        var asset = find(uri.getHost(), uri.getRawPath());
-        if (asset != null) {
-          try (var in = asset.body().open()) {
-            body = in.readAllBytes();
-          }
-          type = asset.contentType();
-          status = 200;
-        }
-      } catch (IOException | RuntimeException e) {
-        System.getLogger("erid").log(System.Logger.Level.ERROR, "no se pudo servir " + uri, e);
-        status = 500;
+      var uri = ((MemorySegment) GET_URI.invokeExact(request))
+          .reinterpret(Long.MAX_VALUE).getString(0);
+      var path = path(uri);
+      var asset = path == null ? null : assets.load(path).orElse(null);
+      if (asset == null) {
+        respond(request, 404, "text/plain", new byte[0]);
+        return;
       }
-      respond(request, status, type, body);
+      byte[] body;
+      try (var in = asset.body().open()) {
+        body = in.readAllBytes();
+      }
+      var type = asset.contentType();
+      respond(request, 200, type == null ? "application/octet-stream" : type, body);
     } catch (Throwable e) {
-      System.getLogger("erid").log(System.Logger.Level.ERROR, "erid://", e);
+      System.getLogger("erid").log(System.Logger.Level.ERROR, "no se pudo servir un asset", e);
+      try {
+        respond(request, 500, "text/plain", new byte[0]);
+      } catch (Throwable again) {
+        System.getLogger("erid").log(System.Logger.Level.ERROR, "tampoco se pudo responder", again);
+      }
     }
   }
 
-  /** La ruta se valida aquí, antes de llegar a la aplicación: sin "..", escapes ni directorios. */
-  private static Asset find(String host, String path) throws IOException {
-    if (!"localhost".equals(host) || !path.matches("(/[A-Za-z0-9_-][A-Za-z0-9._-]*)+")) {
+  /**
+   * La ruta que verá la aplicación, o null si no es válida: sin "..", escapes ni directorios. No usa
+   * {@code java.net.URI}, que rechaza caracteres que WebKit sí deja pasar (por ejemplo "|").
+   */
+  private static String path(String uri) {
+    if (!uri.startsWith(ORIGIN + "/")) {
       return null;
     }
-    return assets.load(path).orElse(null);
+    int end = ORIGIN.length();
+    while (end < uri.length() && uri.charAt(end) != '?' && uri.charAt(end) != '#') {
+      end++;
+    }
+    var path = uri.substring(ORIGIN.length(), end);
+    // Con un bucle: una expresión regular desborda la pila en rutas muy largas.
+    boolean segmentStart = false;
+    for (int i = 0; i < path.length(); i++) {
+      char c = path.charAt(i);
+      if (c == '/') {
+        if (segmentStart) {
+          return null;
+        }
+        segmentStart = true;
+        continue;
+      }
+      boolean allowed = c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9'
+          || c == '_' || c == '-' || c == '.' && !segmentStart;
+      if (!allowed) {
+        return null;
+      }
+      segmentStart = false;
+    }
+    return segmentStart ? null : path;
   }
 
   private static void respond(MemorySegment request, int status, String type, byte[] body)

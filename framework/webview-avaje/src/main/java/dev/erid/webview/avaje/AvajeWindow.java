@@ -3,6 +3,7 @@ package dev.erid.webview.avaje;
 import dev.erid.webview.Window;
 import io.avaje.webview.Webview;
 import java.util.ArrayDeque;
+import java.util.Objects;
 import java.util.function.Predicate;
 
 /**
@@ -45,8 +46,10 @@ final class AvajeWindow implements Window {
 
   @Override
   public synchronized void setTitle(String title) {
+    // Aquí, para que el fallo aparezca en quien llama y no en el hilo de la interfaz.
+    Objects.requireNonNull(title, "title");
     if (!closed) {
-      view.dispatch(() -> view.setTitle(title));
+      dispatch(() -> view.setTitle(title));
     }
   }
 
@@ -54,7 +57,7 @@ final class AvajeWindow implements Window {
   public synchronized void close() {
     if (!closed) {
       closed = true;
-      view.dispatch(view::close);
+      dispatch(view::close);
     }
   }
 
@@ -103,7 +106,7 @@ final class AvajeWindow implements Window {
   private synchronized void send(String script) {
     if (!closed) {
       outbox.add(script);
-      view.dispatch(this::drain);
+      dispatch(this::drain);
     }
   }
 
@@ -116,7 +119,21 @@ final class AvajeWindow implements Window {
       if (script == null) {
         return;
       }
-      view.eval(script);
+      // Uno a uno: si un envío falla, los siguientes salen igual.
+      safely(() -> view.eval(script));
+    }
+  }
+
+  /** Lo que corre en el hilo de la interfaz no puede lanzar: se ejecuta desde código nativo. */
+  private void dispatch(Runnable task) {
+    view.dispatch(() -> safely(task));
+  }
+
+  private static void safely(Runnable task) {
+    try {
+      task.run();
+    } catch (Throwable e) {
+      System.getLogger("erid").log(System.Logger.Level.ERROR, "falló una tarea de la ventana", e);
     }
   }
 }

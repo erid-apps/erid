@@ -3,7 +3,7 @@ package dev.erid.webview.avaje;
 import dev.erid.webview.Application;
 import dev.erid.webview.Command;
 import dev.erid.webview.CommandException;
-import java.util.List;
+import java.util.Objects;
 
 /**
  * Único binding. Avaje lo ejecuta en el hilo de la interfaz, así que responde al momento y cada
@@ -22,24 +22,36 @@ final class Bridge {
     this.window = window;
   }
 
+  /**
+   * No puede lanzar: Avaje enviaría la traza de Java a JavaScript. Todo fallo se registra aquí y,
+   * si era una llamada con identificador, esta se rechaza como {@code internal}.
+   */
   String receive(String json) {
-    var message = Json.stringArray(json);
-    switch (message.getFirst()) {
-      case "hello" -> window.pageLoading();
-      case "ready" -> {
-        window.pageReady();
-        application.onReady().accept(window);
+    String call = null;
+    try {
+      var message = Json.stringArray(json);
+      switch (message.getFirst()) {
+        case "hello" -> window.pageLoading();
+        case "ready" -> {
+          window.pageReady();
+          application.onReady().accept(window);
+        }
+        case "invoke" -> {
+          call = message.get(1);
+          start(call, message.get(2), message.get(3));
+        }
+        default -> LOG.log(System.Logger.Level.WARNING, "mensaje desconocido");
       }
-      case "invoke" -> start(message.subList(1, message.size()));
-      default -> LOG.log(System.Logger.Level.WARNING, "mensaje desconocido");
+    } catch (Throwable e) {
+      LOG.log(System.Logger.Level.ERROR, "falló un mensaje de la interfaz", e);
+      if (call != null) {
+        window.reply("error", call, "internal", "error interno");
+      }
     }
     return "null";
   }
 
-  private void start(List<String> call) {
-    var id = call.get(0);
-    var name = call.get(1);
-    var args = call.get(2);
+  private void start(String id, String name, String args) {
     var command = application.commands().get(name);
     if (command == null) {
       window.reply("error", id, "unknown_command", "comando no registrado: " + name);
@@ -50,10 +62,12 @@ final class Bridge {
 
   private void run(Command command, String name, String id, String args) {
     try {
-      var result = command.handle(new Command.Invocation(args, window));
-      window.reply("result", id, result == null ? "null" : result);
-    } catch (CommandException e) {
-      window.reply("error", id, e.code(), String.valueOf(e.getMessage()));
+      try {
+        var result = command.handle(new Command.Invocation(args, window));
+        window.reply("result", id, result == null ? "null" : result);
+      } catch (CommandException e) {
+        window.reply("error", id, e.code(), Objects.requireNonNullElse(e.getMessage(), ""));
+      }
     } catch (Throwable e) {
       LOG.log(System.Logger.Level.ERROR, "el comando " + name + " falló", e);
       window.reply("error", id, "internal", "error interno");

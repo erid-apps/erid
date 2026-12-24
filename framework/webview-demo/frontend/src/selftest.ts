@@ -20,6 +20,7 @@ export async function selfTest(foreignUrl: string, allowedUrl: string) {
     } else {
       await firstLoad(foreignUrl, check, failure);
       await contentPolicy(foreignUrl, allowedUrl, check);
+      await robustness(check, failure);
       // Un comando que responde cuando la página que lo pidió ya no existe.
       void invoke("slow");
       sessionStorage.setItem("results", JSON.stringify(results));
@@ -197,6 +198,46 @@ async function contentPolicy(foreign: string, allowed: string, check: Check) {
     response.headers.get("x-content-type-options") === "nosniff" &&
       !!response.headers.get("content-security-policy")?.startsWith("default-src 'none'"),
     response.headers.get("x-content-type-options"));
+}
+
+/** Entradas raras: nada debe quedarse sin respuesta ni llevar detalles de Java a la página. */
+async function robustness(check: Check, failure: (command: string) => Promise<EridError>) {
+  const status = (path: string) =>
+    Promise.race([
+      fetch(path).then((r) => r.status, (e) => e.message),
+      wait(2000).then(() => "sin respuesta"),
+    ]);
+  const expect = async (name: string, path: string, wanted: number) => {
+    const seen = await status(path);
+    check(name, seen === wanted, seen);
+  };
+  await expect("AssetLoader que lanza un Error responde 500", "boom.js", 500);
+  await expect("asset sin contentType se sirve", "sin-tipo.bin", 200);
+  await expect("consulta con | y % se sirve", "index.html?a=|&b=%zz#|", 200);
+  await expect("ruta con | es 404", "a|b.js", 404);
+  await expect("ruta con % es 404", "a%zz.js", 404);
+  await expect("ruta con 20000 segmentos es 404", "a/".repeat(20000) + "a.js", 404);
+
+  check("setTitle(null) lanza en quien llama", await invoke<boolean>("nullTitle"), "NullPointerException");
+  const nullCode = await failure("nullCode");
+  check("CommandException sin código llega como internal",
+    nullCode.code === "internal" && !nullCode.message.includes("secreto"), `${nullCode.code}: ${nullCode.message}`);
+
+  // El binding no puede rechazar: Avaje mandaría la traza de Java con el rechazo.
+  const post = (name: string, ...message: string[]) =>
+    Promise.race([
+      window.__eridPost(...message).then(() => "aceptado", (e) => `rechazado: ${String(e).slice(0, 80)}`),
+      wait(2000).then(() => "sin respuesta"),
+    ]).then((seen) => check(name, seen === "aceptado", seen));
+  await post("mensaje vacío sin traza", ...[]);
+  await post("llamada incompleta sin traza", "invoke", "x");
+  await invoke("failNextOnReady");
+  await post("onReady que lanza sin traza", "ready");
+  const nameless = await Promise.race([
+    failure(undefined as unknown as string),
+    wait(2000).then(() => new EridError("sin respuesta", "")),
+  ]);
+  check("llamada sin nombre se rechaza como internal", nameless.code === "internal", nameless.code);
 }
 
 /** Cada intento apunta a un servidor local real, que cuenta las peticiones que recibe. */

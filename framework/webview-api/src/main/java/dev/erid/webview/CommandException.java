@@ -1,5 +1,7 @@
 package dev.erid.webview;
 
+import java.util.Objects;
+
 /**
  * Error previsto: su código y mensaje llegan a JavaScript. Cualquier otra excepción se registra
  * en Java y JavaScript solo recibe {@code internal}.
@@ -11,7 +13,7 @@ public final class CommandException extends Exception {
 
   public CommandException(String code, String message) {
     super(message);
-    this.code = code;
+    this.code = Objects.requireNonNull(code, "code");
   }
 
   public String code() {
