@@ -184,6 +184,15 @@ public interface AssetLoader {
 }
 ```
 
+`load` y la lectura de `Asset.Body` corren en un **hilo virtual por petición**, no en el hilo de la interfaz: un asset lento no detiene la ventana ni los comandos. Consecuencias:
+
+- La implementación debe ser segura entre hilos: WebKit pide varios assets a la vez.
+- Si la ventana se cierra durante una carga, el resultado se descarta. Erid no interrumpe el hilo ni lo espera, y el proceso puede salir sin que termine.
+- Una carga que no termina deja su petición pendiente en la página.
+- El cuerpo se lee entero en memoria antes de responder.
+
+El adaptador toma una referencia del `WebKitURISchemeRequest` (`g_object_ref`) en el hilo de la interfaz, carga en el hilo virtual y vuelve con `dispatch` para responder y soltarla (`g_object_unref`). Con la ventana cerrándose no responde; terminado el bucle de GTK, la tarea no se ejecuta y la referencia dura hasta que sale el proceso.
+
 ### `Asset`
 
 ```java

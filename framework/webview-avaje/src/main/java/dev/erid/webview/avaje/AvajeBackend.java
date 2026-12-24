@@ -48,7 +48,7 @@ public final class AvajeBackend implements WebViewBackend {
           System.Logger.Level.WARNING, "ventana nueva bloqueada: " + url));
       view.onCloseRequested(() -> window.allowClose(application.onCloseRequested()));
       if (devServer == null) {
-        Linux.serve(application.assets(), application.contentSecurity().header());
+        Linux.serve(application.assets(), application.contentSecurity().header(), window);
         view.navigate(origin + "/index.html");
       } else {
         System.getLogger("erid").log(

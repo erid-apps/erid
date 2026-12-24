@@ -26,6 +26,7 @@ final class Linux {
 
   private static AssetLoader assets;
   private static String contentSecurityPolicy;
+  private static AvajeWindow window;
 
   private static final Linker LINKER = Linker.nativeLinker();
   private static final SymbolLookup WEBKIT = library("libwebkitgtk-6.0.so.4");
@@ -56,6 +57,7 @@ final class Linux {
       procedure(WEBKIT, "webkit_uri_scheme_response_set_http_headers", ADDRESS, ADDRESS);
   private static final MethodHandle FINISH =
       procedure(WEBKIT, "webkit_uri_scheme_request_finish_with_response", ADDRESS, ADDRESS);
+  private static final MethodHandle REF = function(GOBJECT, "g_object_ref", ADDRESS, ADDRESS);
   private static final MethodHandle UNREF = procedure(GOBJECT, "g_object_unref", ADDRESS);
 
   private Linux() {}
@@ -85,9 +87,10 @@ final class Linux {
   }
 
   /** Llamar en el hilo de la interfaz, con GTK ya iniciado y antes de navegar. */
-  static void serve(AssetLoader loader, String policy) {
+  static void serve(AssetLoader loader, String policy, AvajeWindow target) {
     assets = loader;
     contentSecurityPolicy = policy;
+    window = target;
     try {
       var arena = Arena.global();
       var scheme = arena.allocateFrom("erid");
@@ -105,32 +108,88 @@ final class Linux {
     }
   }
 
+  /** Lo que se va a responder, ya leído: preparado fuera del hilo de la interfaz. */
+  private record Reply(int status, String type, byte[] body) {
+    static Reply empty(int status) {
+      return new Reply(status, "text/plain", new byte[0]);
+    }
+  }
+
   /**
-   * Upcall de WebKit. No puede dejar escapar nada (cerraría el proceso) ni dejar la petición sin
-   * respuesta (la página esperaría para siempre): cualquier fallo, también un {@link Error}, es 500.
+   * Upcall de WebKit, en el hilo de la interfaz. La carga va en un hilo virtual y la respuesta vuelve
+   * a este hilo. La referencia propia mantiene viva la petición entre medias, aunque la página la
+   * cancele; la suelta {@link #finish}. No puede dejar escapar nada (cerraría el proceso).
    */
   private static void request(MemorySegment request, MemorySegment userData) {
+    boolean referenced = false;
     try {
       var uri = ((MemorySegment) GET_URI.invokeExact(request))
           .reinterpret(Long.MAX_VALUE).getString(0);
+      var kept = (MemorySegment) REF.invokeExact(request);
+      referenced = true;
+      Thread.ofVirtual().name("erid-asset").start(() -> {
+        var reply = load(uri);
+        window.dispatch(() -> finish(kept, reply));
+      });
+    } catch (Throwable e) {
+      System.getLogger("erid").log(System.Logger.Level.ERROR, "no se pudo servir un asset", e);
+      send(request, Reply.empty(500));
+      if (referenced) {
+        unref(request);
+      }
+    }
+  }
+
+  /** En un hilo virtual. Siempre devuelve algo: cualquier fallo, también un {@link Error}, es 500. */
+  private static Reply load(String uri) {
+    try {
       var path = AssetRules.path(uri);
       var asset = path == null ? null : assets.load(path).orElse(null);
       if (asset == null) {
-        respond(request, 404, "text/plain", new byte[0]);
-        return;
+        return Reply.empty(404);
       }
-      byte[] body;
       try (var in = asset.body().open()) {
-        body = in.readAllBytes();
+        return new Reply(200, AssetRules.contentType(asset), in.readAllBytes());
       }
-      respond(request, 200, AssetRules.contentType(asset), body);
     } catch (Throwable e) {
       System.getLogger("erid").log(System.Logger.Level.ERROR, "no se pudo servir un asset", e);
+      return Reply.empty(500);
+    }
+  }
+
+  /**
+   * En el hilo de la interfaz. Con la ventana cerrándose ya no hay página que espere: no se responde,
+   * solo se suelta la petición. Si el bucle ya terminó, esto no llega a ejecutarse.
+   */
+  private static void finish(MemorySegment request, Reply reply) {
+    try {
+      if (!window.isClosed()) {
+        send(request, reply);
+      }
+    } finally {
+      unref(request);
+    }
+  }
+
+  /** Una petición sin respuesta dejaría la página esperando: si falla, se intenta con 500. */
+  private static void send(MemorySegment request, Reply reply) {
+    try {
+      respond(request, reply.status(), reply.type(), reply.body());
+    } catch (Throwable e) {
+      System.getLogger("erid").log(System.Logger.Level.ERROR, "no se pudo responder un asset", e);
       try {
         respond(request, 500, "text/plain", new byte[0]);
       } catch (Throwable again) {
         System.getLogger("erid").log(System.Logger.Level.ERROR, "tampoco se pudo responder", again);
       }
+    }
+  }
+
+  private static void unref(MemorySegment object) {
+    try {
+      UNREF.invokeExact(object);
+    } catch (Throwable e) {
+      System.getLogger("erid").log(System.Logger.Level.ERROR, "g_object_unref", e);
     }
   }
 

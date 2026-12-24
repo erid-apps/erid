@@ -131,7 +131,8 @@ final class AvajeWindow implements Window {
   }
 
   /** Lo que corre en el hilo de la interfaz no puede lanzar: se ejecuta desde código nativo. */
-  private void dispatch(Runnable task) {
+  /** Ejecuta en el hilo de la interfaz. Terminado el bucle, la tarea no llega a ejecutarse. */
+  void dispatch(Runnable task) {
     view.dispatch(() -> safely(task));
   }
 

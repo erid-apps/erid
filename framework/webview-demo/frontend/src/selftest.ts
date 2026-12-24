@@ -22,8 +22,12 @@ export async function selfTest(foreignUrl: string, allowedUrl: string) {
       await contentPolicy(foreignUrl, allowedUrl, check);
       await robustness(check, failure);
       await sdk(check, failure);
+      await slowAssets(check);
       // Un comando que responde cuando la página que lo pidió ya no existe.
       void invoke("slow");
+      // Y un asset que WebKit cancela al recargar, antes de que Java termine de cargarlo.
+      void fetch("slow.bin?recarga");
+      await wait(100);
       sessionStorage.setItem("results", JSON.stringify(results));
       location.reload();
       return;
@@ -32,6 +36,10 @@ export async function selfTest(foreignUrl: string, allowedUrl: string) {
     results.push(`FALLO excepción -> ${e}`);
   }
   sessionStorage.removeItem("results");
+  // Assets que seguirán cargándose al cerrar: uno termina durante el cierre y otro no llega a hacerlo.
+  void fetch("slow.bin?cierre");
+  void fetch("stuck.bin");
+  await wait(100);
   void invoke("watch"); // en bucle hasta que isClosed()
   void invoke("linger"); // sigue en curso al cerrar: Java comprueba que se le espera
   await invoke("report", results.join("\n").replace(/["\\]/g, "'"));
@@ -272,6 +280,24 @@ async function sdk(check: Check, failure: (command: string) => Promise<EridError
   await broken("invoke se rechaza si el envío lanza", () => {
     throw new Error("sin puente");
   });
+}
+
+/** Un AssetLoader lento no puede detener la ventana ni a los demás assets. */
+async function slowAssets(check: Check) {
+  let pending = true;
+  const single = fetch("slow.bin?eco").then((r) => ((pending = false), r.status));
+  await wait(100); // Java ya está dentro del AssetLoader
+  const before = performance.now();
+  await invoke("echo", "x");
+  const echo = Math.round(performance.now() - before);
+  check("echo no espera a un asset lento", echo < 200 && pending, `${echo} ms, pendiente: ${pending}`);
+  await single;
+
+  const start = performance.now();
+  const statuses = await Promise.all([1, 2].map((n) => fetch(`slow.bin?${n}`).then((r) => r.status)));
+  const total = Math.round(performance.now() - start);
+  check("dos assets lentos se cargan en paralelo",
+    statuses.join() === "200,200" && total >= 1000 && total < 1800, `${statuses.join()} en ${total} ms`);
 }
 
 /** Cada intento apunta a un servidor local real, que cuenta las peticiones que recibe. */

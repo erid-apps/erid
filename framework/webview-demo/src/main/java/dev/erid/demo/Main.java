@@ -56,6 +56,7 @@ public final class Main {
   private static volatile long watchEndedAt;
   private static volatile boolean lingerSawClosed;
   private static final AtomicBoolean failNextOnReady = new AtomicBoolean();
+  private static final AtomicInteger stuckLoads = new AtomicInteger();
 
   private Main() {}
 
@@ -260,6 +261,9 @@ public final class Main {
           default -> check("el cierre espera al comando en curso, que ve isClosed()",
               lingered && lingerSawClosed, millis + " ms");
         };
+        // El proceso tiene que salir limpio con esa carga sin terminar (lo verifica run-tests.sh).
+        waited &= check("se cierra con un asset aún en carga", stuckLoads.get() == 1,
+            stuckLoads.get() + " pendiente");
       }
       boolean success =
           passed && policyApiPassed && closedWell && waited && foreignHits.get() == 0;
@@ -322,10 +326,27 @@ public final class Main {
     return "http://127.0.0.1:" + server.getAddress().getPort();
   }
 
+  private static void sleep(long millis) throws IOException {
+    try {
+      Thread.sleep(millis);
+    } catch (InterruptedException e) {
+      throw new IOException(e);
+    }
+  }
+
   /** Recursos bajo {@code root}; solo extensiones conocidas, así no se sirven directorios. */
   private static AssetLoader classpath(String root) {
     return path -> {
       // Casos que solo provoca la autoprueba.
+      if (path.equals("/stuck.bin")) {
+        stuckLoads.incrementAndGet();
+        sleep(30_000);
+        return Optional.empty();
+      }
+      if (path.equals("/slow.bin")) {
+        sleep(1_000);
+        return Optional.of(new Asset(null, -1, () -> new ByteArrayInputStream(new byte[] {1})));
+      }
       if (path.equals("/boom.js")) {
         throw new AssertionError("fallo provocado en AssetLoader");
       }
