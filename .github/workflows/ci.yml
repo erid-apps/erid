@@ -1,0 +1,123 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# Las acciones van fijadas por commit: una etiqueta se puede mover.
+
+jobs:
+  jvm:
+    name: Pruebas en JVM
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Bibliotecas del sistema (GTK 4, WebKitGTK 6.0, Xvfb)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-4-1 libwebkitgtk-6.0-4 xvfb dbus
+
+      # Ubuntu 24.04 impide crear espacios de nombres a procesos sin privilegios, y el aislamiento de
+      # WebKit los necesita. Se permite en esta máquina desechable en lugar de desactivar el aislamiento.
+      - name: Permitir el aislamiento de WebKit
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: framework/webview-demo/frontend/package.json
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+
+      # run-tests.sh guarda aquí el repositorio de Maven y el almacén de pnpm.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            vertical-slice/.cache/m2
+            vertical-slice/.cache/pnpm-store
+          key: deps-jvm-${{ runner.os }}-${{ hashFiles('framework/**/pom.xml', 'framework/webview-demo/frontend/pnpm-lock.yaml') }}
+
+      - name: Compilar y probar en JVM
+        env:
+          ERID_ONLINE: "1"
+        run: xvfb-run -a dbus-run-session -- framework/run-tests.sh --jvm
+
+      - name: Guardar registros
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: registros-jvm
+          path: vertical-slice/.cache/fw-*.log
+          include-hidden-files: true
+
+  native:
+    name: Batería completa con Native Image
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Bibliotecas del sistema (GTK 4, WebKitGTK 6.0, Xvfb, compilador)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-4-1 libwebkitgtk-6.0-4 xvfb dbus build-essential zlib1g-dev
+
+      - name: Permitir el aislamiento de WebKit
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
+      - uses: graalvm/setup-graalvm@aa9f8f0403ea5923f3136e7d965d41f98c28ac37 # v1.6.11
+        with:
+          distribution: graalvm-community
+          java-version: "25"
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: framework/webview-demo/frontend/package.json
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            vertical-slice/.cache/m2
+            vertical-slice/.cache/pnpm-store
+          key: deps-native-${{ runner.os }}-${{ hashFiles('framework/**/pom.xml', 'framework/webview-demo/frontend/pnpm-lock.yaml') }}
+
+      - name: Compilar y probar en JVM y Native Image
+        env:
+          ERID_ONLINE: "1"
+        run: xvfb-run -a dbus-run-session -- framework/run-tests.sh
+
+      - name: Guardar registros
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: registros-native
+          path: vertical-slice/.cache/fw-*.log
+          include-hidden-files: true

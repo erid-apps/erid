@@ -1,17 +1,33 @@
 #!/bin/sh
 # Compila y ejecuta la autoprueba en JVM y en Native Image. Uso, desde la raíz del repositorio:
-#   ./vertical-slice/env.sh framework/run-tests.sh
+#   ./vertical-slice/env.sh framework/run-tests.sh [--jvm]
+# --jvm omite Native Image. Por defecto Maven y pnpm trabajan sin red; con ERID_ONLINE=1 (la CI)
+# pueden descargar lo que falte.
 set -u
+native=1
+for arg in "$@"; do
+  case "$arg" in
+    --jvm) native=0 ;;
+    *) echo "uso: run-tests.sh [--jvm]" >&2; exit 2 ;;
+  esac
+done
+pnpm_offline=--offline
+mvn_offline=-o
+if [ "${ERID_ONLINE:-}" = 1 ]; then pnpm_offline= mvn_offline=; fi
+profile=
+if [ $native = 1 ]; then profile=-Pnative; fi
 cd "$(dirname "$0")"
 cache=$(pwd)/../vertical-slice/.cache
+m2="$cache/m2"
+mkdir -p "$cache"
 export XDG_DATA_HOME="$cache/data-framework"
-rm -rf "$XDG_DATA_HOME" */target
-(cd webview-demo/frontend && pnpm install --offline --frozen-lockfile && pnpm build) > "$cache/fw-front.log" 2>&1 \
+# dev-test: lo que dejó una ejecución anterior entraría en la compilación del frontend.
+rm -rf "$XDG_DATA_HOME" */target webview-demo/frontend/dev-test
+(cd webview-demo/frontend && pnpm install $pnpm_offline --frozen-lockfile && pnpm build) > "$cache/fw-front.log" 2>&1 \
   || { tail -20 "$cache/fw-front.log"; exit 1; }
-mvn -B -ntp -o -Pnative package > "$cache/fw-build.log" 2>&1 \
+mvn -B -ntp $mvn_offline $profile -Dmaven.repo.local="$m2" package > "$cache/fw-build.log" 2>&1 \
   || { grep -E "ERROR|^Error" "$cache/fw-build.log" | head -20; exit 1; }
 grep -E "Finished generating" "$cache/fw-build.log"
-m2="$cache/m2"
 cp="webview-demo/target/webview-demo-0.1.0-SNAPSHOT.jar:webview-api/target/webview-api-0.1.0-SNAPSHOT.jar"
 cp="$cp:webview-avaje/target/webview-avaje-0.1.0-SNAPSHOT.jar"
 cp="$cp:$m2/io/avaje/webview/avaje-webview/1.0-RC1/avaje-webview-1.0-RC1.jar:$m2/org/jspecify/jspecify/1.0.1/jspecify-1.0.1.jar"
@@ -28,11 +44,13 @@ for ending in user program error return stuck; do
   code=$?
   grep -E "^(OK|FALLO)|peticiones" "$cache/fw-jvm-$ending.log"
   ran $code
-  echo "--- Native Image, cierre $ending"
-  ERID_SELF_TEST=$ending timeout 90 webview-demo/target/erid-demo > "$cache/fw-native-$ending.log" 2>&1
-  code=$?
-  grep -E "^(OK|FALLO)|peticiones" "$cache/fw-native-$ending.log"
-  ran $code
+  if [ $native = 1 ]; then
+    echo "--- Native Image, cierre $ending"
+    ERID_SELF_TEST=$ending timeout 90 webview-demo/target/erid-demo > "$cache/fw-native-$ending.log" 2>&1
+    code=$?
+    grep -E "^(OK|FALLO)|peticiones" "$cache/fw-native-$ending.log"
+    ran $code
+  fi
 done
 # Modo desarrollo: Vite en un puerto propio; si está ocupado, la prueba falla en vez de usar otro.
 port=5179
@@ -48,7 +66,7 @@ import { useState } from "react";
 import "./probe.css";
 export default function Probe() {
   const [n, setN] = useState(0);
-  return <button className="probe" onClick={() => setN(n + 1)}>versión 1: {n}</button>;
+  return <button className="probe" onClick={() => setN(n + 1)}>rev 1: {n}</button>;
 }
 TSX
   log="$cache/fw-vite-$host.log"
@@ -69,13 +87,15 @@ TSX
   wait $vite 2>/dev/null
   vite=
 done
-echo "--- Native Image rechaza devServer"
-ERID_DEV_SERVER=http://localhost:$port timeout 30 webview-demo/target/erid-demo > "$cache/fw-native-dev.log" 2>&1
-code=$?
-if [ $code -ne 0 ] && [ $code -ne 124 ] && grep -q "devServer solo está permitido en la JVM" "$cache/fw-native-dev.log"; then
-  echo "OK    el binario nativo no abre la ventana"
-else
-  echo "FALLO el binario nativo no rechazó devServer (código $code)"; status=1
+if [ $native = 1 ]; then
+  echo "--- Native Image rechaza devServer"
+  ERID_DEV_SERVER=http://localhost:$port timeout 30 webview-demo/target/erid-demo > "$cache/fw-native-dev.log" 2>&1
+  code=$?
+  if [ $code -ne 0 ] && [ $code -ne 124 ] && grep -q "devServer solo está permitido en la JVM" "$cache/fw-native-dev.log"; then
+    echo "OK    el binario nativo no abre la ventana"
+  else
+    echo "FALLO el binario nativo no rechazó devServer (código $code)"; status=1
+  fi
 fi
 echo "--- datos: $(ls "$XDG_DATA_HOME")"
 exit $status

@@ -124,7 +124,7 @@ public final class Main {
           var directory = Path.of(System.getenv("ERID_PROBE"));
           var broken = "\n<<<\n";
           switch (call.argsJson()) {
-            case "\"label\"" -> edit(directory.resolve("Probe.tsx"), "versión 1", "versión 2");
+            case "\"label\"" -> edit(directory.resolve("Probe.tsx"), "rev 1", "rev 2");
             case "\"style\"" -> edit(directory.resolve("probe.css"), "1, 2, 3", "4, 5, 6");
             case "\"break\"" -> Files.writeString(
                 directory.resolve("Probe.tsx"), broken, StandardOpenOption.APPEND);

@@ -67,16 +67,16 @@ async function firstLoad(check: Check, foreign: string, devServer: string) {
   await wait(200);
   const before = host.textContent;
   await invoke("editProbe", "label");
-  await until(() => host.textContent?.includes("versión 2"));
+  await until(() => host.textContent?.includes("rev 2"));
   check("HMR con React conserva el estado",
-    before === "versión 1: 1" && host.textContent === "versión 2: 1", `${before} → ${host.textContent}`);
+    before === "rev 1: 1" && host.textContent === "rev 2: 1", `${before} → ${host.textContent}`);
 
   const color = () => getComputedStyle(button()).color;
   const oldColor = color();
   await invoke("editProbe", "style");
   await until(() => color() === "rgb(4, 5, 6)");
   check("HMR de CSS aplica el estilo nuevo",
-    oldColor === "rgb(1, 2, 3)" && color() === "rgb(4, 5, 6)" && host.textContent === "versión 2: 1",
+    oldColor === "rgb(1, 2, 3)" && color() === "rgb(4, 5, 6)" && host.textContent === "rev 2: 1",
     `${oldColor} → ${color()}`);
 
   // El aviso de errores de Vite usa sus propios estilos: sin el nonce saldría sin formato.
@@ -89,7 +89,7 @@ async function firstLoad(check: Check, foreign: string, devServer: string) {
   await invoke("editProbe", "repair");
   await until(() => !overlay());
   check("al corregir desaparece el aviso y se conserva el estado",
-    !overlay() && host.textContent === "versión 2: 1", host.textContent);
+    !overlay() && host.textContent === "rev 2: 1", host.textContent);
   check("nada de lo anterior violó la política", violations.length === 0, violations.join() || "ninguna");
 
   const blocked = async (name: string, directive: string, action: () => unknown) => {
