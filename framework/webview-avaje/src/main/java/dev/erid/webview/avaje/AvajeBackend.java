@@ -22,6 +22,8 @@ public final class AvajeBackend implements WebViewBackend {
     }
     var config = application.window();
     Linux.identify(application.id().value());
+    var devServer = application.devServer().orElse(null);
+    var origin = devServer == null ? Linux.ORIGIN : devServer.toString();
     var finished = new CountDownLatch(1);
     var view = Webview.builder()
         .title(config.title())
@@ -36,13 +38,19 @@ public final class AvajeBackend implements WebViewBackend {
       var bridge = new Bridge(application, window);
       view.bind(Bridge.BINDING, bridge::receive);
       // Avaje deja navegar si la comprobación lanza una excepción: esta no puede lanzar.
-      view.onNavigate(url -> url != null && url.startsWith(Linux.ORIGIN + "/"));
+      view.onNavigate(url -> url != null && url.startsWith(origin + "/"));
       // Sin listener, Avaje abriría window.open y target=_blank en el navegador del sistema.
       view.onNewWindow(url -> System.getLogger("erid").log(
           System.Logger.Level.WARNING, "ventana nueva bloqueada: " + url));
       view.onCloseRequested(() -> window.allowClose(application.onCloseRequested()));
-      Linux.serve(application.assets(), application.contentSecurity().header());
-      view.navigate(Linux.ORIGIN + "/index.html");
+      if (devServer == null) {
+        Linux.serve(application.assets(), application.contentSecurity().header());
+        view.navigate(origin + "/index.html");
+      } else {
+        System.getLogger("erid").log(
+            System.Logger.Level.WARNING, "modo desarrollo: la interfaz se carga desde " + origin);
+        view.navigate(origin + "/");
+      }
       var onShutdown = closeBeforeExit(window, finished);
       try {
         view.run();

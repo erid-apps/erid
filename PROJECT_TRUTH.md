@@ -314,7 +314,7 @@ El slice dejó de usar `about:blank`: carga `erid://localhost/index.html` desde 
 - En macOS, `WKWebView` exige registrar el manejador del esquema en la configuración antes de crear la vista, así que **previsiblemente** obligará a modificar Avaje o a usar un adaptador propio. No probado.
 - En Windows (WebView2) no se ha investigado.
 
-**Límites actuales:** cada asset se carga entero en memoria; sin rangos HTTP; sin CSP en el slice (el framework ya la aplica, ver más abajo); lista corta de tipos MIME. No se probó el flujo de desarrollo con el servidor de Vite.
+**Límites actuales:** cada asset se carga entero en memoria; sin rangos HTTP; sin CSP en el slice (el framework ya la aplica, ver más abajo); lista corta de tipos MIME. En el slice no se probó el flujo de desarrollo con Vite (el framework ya lo tiene, ver más abajo).
 
 ### Código inicial del framework (`framework/`)
 
@@ -359,11 +359,20 @@ Implementa el diseño aprobado en [`docs/design/webview-api.md`](docs/design/web
 - Sin la CSP, el intento de cargar el vídeo de prueba rompió el proceso web de WebKit y la ventana dejó de responder. Al devShell le faltan `appsink` y `autoaudiosink` de GStreamer; que esa sea la causa no está confirmado, ni se probó con un vídeo válido. **Erid aún no detecta la caída del proceso web.**
 - CSP no admite `[::1]` como origen: hay que ajustarlo en el diseño del modo desarrollo.
 
-**Sin probar en la página:** relajación de `FONT`, `MEDIA` y `STYLE` (solo la cabecera generada), `allowInlineStyles` y workers.
+**Modo desarrollo, implementado** (solo JVM):
+
+- `Application.devServer(URI)` acepta únicamente `http://localhost:<puerto>` o `http://127.0.0.1:<puerto>`, sin ruta. La navegación queda limitada a ese origen y no se sirven los assets. En Native Image, `Erid.run` falla antes de abrir la ventana.
+- Vite pone la CSP: `vite.config.ts` la envía con `server.headers`, usa puerto estricto, escucha en `localhost` y genera un nonce por arranque (`html.cspNonce`). Es compatible con HMR y Fast Refresh de React (el componente conserva su estado, sin recargar) **sin `'unsafe-inline'`**: un script o estilo en línea sin nonce falla igual que en producción.
+- `framework/run-tests.sh` pasa: 340 líneas `OK`, 0 fallos, con una ejecución en JVM contra Vite 8.4.5 y la comprobación de que el binario nativo rechaza `devServer`.
+- Control sin las cabeceras de Vite: fallan las cinco comprobaciones de la política; HMR y el bloqueo de navegación siguen pasando.
+- La demo se arranca con Vite en marcha y `ERID_DEV_SERVER=http://localhost:5173`. Esa variable la lee la demo, no Erid.
+- **Riesgo:** si una aplicación relaja su CSP en Java, debe repetirlo a mano en `vite.config.ts` y pueden desincronizarse. Candidato a que lo genere la CLI en Fase 2 (por decidir).
+- **Sin probar:** `127.0.0.1` de extremo a extremo, el overlay de errores de Vite, la recarga de página en modo desarrollo y HMR de archivos CSS.
+
+**Sin probar en la página (CSP de producción):** relajación de `FONT`, `MEDIA` y `STYLE` (solo la cabecera generada), `allowInlineStyles` y workers.
 
 **Límites actuales:**
 
-- El modo desarrollo con Vite está diseñado y sin implementar.
 - Un evento emitido durante una recarga, antes de que cargue la página nueva, puede perderse.
 - La prueba de `SIGTERM` no está en `run-tests.sh`.
 - Los assets se cargan enteros en memoria.
@@ -2978,5 +2987,6 @@ La primera meta no es implementar todo Tauri. Es demostrar una aplicación React
 | 23-12-2026 | Se aprueba el diseño de `webview-api` y se implementa en `framework/`; 19 comprobaciones en JVM y Native Image. Se registran el requisito de `--exclude-config` y los límites actuales en 0, 3.8 y 15. | Código inicial; macOS y Windows sin soporte |
 | 23-12-2026 | Se añaden a 3.8 las 25 comprobaciones con tres formas de cierre, el comportamiento de ventana y cola, la corrección de la caída con `SIGTERM` y la medición de `webview-demo` frente al slice. | Sustituye las 19 comprobaciones y varios límites de la entrada anterior; sin cambios de decisión |
 | 23-12-2026 | Se añade a 3.8 la CSP implementada, sus 312 comprobaciones, los hallazgos sobre el proceso web y `[::1]`, y lo que queda sin probar. | Sustituye el límite «sin CSP»; diseño de CSP y modo desarrollo aprobado el mismo día |
+| 23-12-2026 | Se añade a 3.8 el modo desarrollo implementado: `devServer` solo en JVM, CSP en `vite.config.ts` con nonce, 340 comprobaciones, control sin cabeceras y lo que queda sin probar. | Sustituye el límite «diseñado y sin implementar»; sin cambios de decisión |
 
 **Regla de mantenimiento:** cada cambio de alcance, decisión aprobada, propuesta relevante o evidencia que modifique el diseño debe registrarse aquí y en la sección correspondiente. Mantener explícita la diferencia entre confirmado, propuesto, por validar y pendiente de decisión.

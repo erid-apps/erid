@@ -1,9 +1,13 @@
 package dev.erid.demo;
 
+import dev.erid.webview.Application;
+import dev.erid.webview.Asset;
 import dev.erid.webview.ContentSecurity;
 import dev.erid.webview.ContentSecurity.Resource;
+import java.net.URI;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 /** Comprobaciones de la política que no necesitan ventana. */
 final class PolicyChecks {
@@ -44,7 +48,35 @@ final class PolicyChecks {
                 "connect-src 'self' wss://eventos.ejemplo.com:8443 http://localhost:3000"))
             && base.header().equals(strict),
         relaxed.header());
+
+    var wrong = new ArrayList<String>();
+    for (var uri : List.of("https://localhost:5173", "http://[::1]:5173", "http://0.0.0.0:5173",
+        "http://ejemplo.com:5173", "http://localhost.ejemplo.com:5173", "http://localhost",
+        "http://localhost:0", "http://localhost:65536", "http://localhost:5173/app",
+        "http://localhost:5173?a=1", "http://localhost:5173#a", "http://u@localhost:5173",
+        "http://localhost@ejemplo.com:5173", "file:///tmp/a", "localhost:5173")) {
+      try {
+        devServer(uri);
+        wrong.add(uri);
+      } catch (IllegalArgumentException expected) {
+        // Rechazado, como debe.
+      }
+    }
+    ok &= check("devServer ajenos o ambiguos rechazados", wrong.isEmpty(), "aceptados: " + wrong);
+    var normalized = List.of(devServer("http://localhost:5173/"), devServer("http://127.0.0.1:80"));
+    ok &= check("devServer queda en su origen exacto",
+        normalized.equals(List.of("http://localhost:5173", "http://127.0.0.1")), normalized.toString());
     return ok;
+  }
+
+  private static String devServer(String uri) {
+    return Application.builder("dev.erid.demo")
+        .assets(_ -> Optional.<Asset>empty())
+        .devServer(URI.create(uri))
+        .build()
+        .devServer()
+        .orElseThrow()
+        .toString();
   }
 
   private static boolean check(String name, boolean ok, String detail) {

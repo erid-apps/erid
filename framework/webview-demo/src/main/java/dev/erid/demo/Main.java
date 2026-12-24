@@ -14,7 +14,10 @@ import dev.erid.webview.WindowConfig;
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.URI;
 import java.net.URL;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -24,7 +27,8 @@ import java.util.concurrent.atomic.AtomicInteger;
  * Aplicación de prueba. Con ERID_SELF_TEST la interfaz se prueba a sí misma, informa y cierra;
  * además se abre un servidor local que hace de "página ajena" y cuenta las visitas. El valor decide
  * cómo termina: "user" (cierre permitido), "program" ({@code close()} con veto activo) o "error"
- * (la comprobación de cierre lanza una excepción).
+ * (la comprobación de cierre lanza una excepción). Con ERID_DEV_SERVER carga la interfaz desde Vite;
+ * la autoprueba de ese modo es "dev".
  */
 public final class Main {
 
@@ -56,12 +60,14 @@ public final class Main {
       policyApiPassed = PolicyChecks.run();
       policy = policy.allow(Resource.CONNECT, origin(allowed)).allow(Resource.IMAGE, origin(allowed));
     }
+    var devServer = System.getenv("ERID_DEV_SERVER");
     var config = selfTest
-        ? "{\"foreign\":\"" + origin(foreign) + "/\",\"allowed\":\"" + origin(allowed) + "/\"}"
+        ? "{\"foreign\":\"" + origin(foreign) + "/\",\"allowed\":\"" + origin(allowed)
+            + "/\",\"devServer\":" + (devServer == null ? "null" : "\"" + devServer + "\"") + "}"
         : "null";
     var watchdog = new AtomicInteger();
 
-    Erid.run(Application.builder("dev.erid.demo")
+    var application = Application.builder("dev.erid.demo")
         .window(new WindowConfig("Erid · demo", 720, 520, true, selfTest))
         .assets(classpath("/web"))
         .contentSecurity(policy)
@@ -97,12 +103,18 @@ public final class Main {
           var report = call.argsJson();
           passed = !report.contains("FALLO");
           System.out.println(report.substring(1, report.length() - 1).replace("\\n", "\n"));
-          if (ending.equals("program")) {
+          if (ending.equals("program") || ending.equals("dev")) {
             call.window().close();
           } else {
             closePolicy = ending.equals("error") ? "throw" : "allow";
             userCloseRequested.set(true);
           }
+          return null;
+        })
+        // Modo desarrollo: cambia el componente que la página tiene cargado para probar la recarga.
+        .command("editProbe", _ -> {
+          var probe = Path.of(System.getenv("ERID_PROBE"));
+          Files.writeString(probe, Files.readString(probe).replace("versión 1", "versión 2"));
           return null;
         })
         .command("setTitle", call -> {
@@ -143,15 +155,22 @@ public final class Main {
               Gtk.userClose();
             }
           }
-        })
-        .build());
+        });
+    if (devServer != null) {
+      application.devServer(URI.create(devServer));
+    }
+    Erid.run(application.build());
 
     if (foreign != null) {
       foreign.stop(0);
       allowed.stop(0);
       System.out.println("peticiones al servidor ajeno: " + foreignHits.get());
       // Con "program" close() no consulta: queda la única consulta del cierre vetado.
-      int expectedChecks = ending.equals("program") ? 1 : 2;
+      int expectedChecks = switch (ending) {
+        case "dev" -> 0;
+        case "program" -> 1;
+        default -> 2;
+      };
       boolean closedWell = !timedOut && closeChecks.get() == expectedChecks;
       System.out.println((closedWell ? "OK    " : "FALLO ") + "cierre '" + ending + "' -> "
           + closeChecks.get() + " consultas");

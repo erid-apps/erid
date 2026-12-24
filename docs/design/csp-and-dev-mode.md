@@ -1,6 +1,6 @@
 # Propuesta: CSP en producción y modo desarrollo con Vite
 
-**Estado:** aprobada (23-12-2026). CSP implementada; modo desarrollo sin implementar.
+**Estado:** aprobada (23-12-2026). CSP y modo desarrollo implementados.
 **Base:** [`webview-api.md`](webview-api.md) y ADR 0002. Solo Linux/WebKitGTK 6.0.
 
 ## Comprobado antes de proponer
@@ -52,21 +52,13 @@ La página se carga **directamente** desde Vite, no a través de `erid://`: así
 .devServer(URI.create("http://localhost:5173"))
 ```
 
-- Acepta solo `http`, host `localhost`, `127.0.0.1` o `[::1]`, puerto explícito y sin ruta.
+- Acepta solo `http`, host `localhost` o `127.0.0.1`, puerto explícito y sin ruta. `[::1]` se descartó porque CSP no lo admite como origen.
 - La navegación se permite a ese origen exacto, en lugar de `erid://localhost`. No se sirve nada desde `AssetLoader`.
 - **Solo funciona en JVM.** En Native Image, `run` falla si hay un `devServer`: un binario distribuido no puede cargar una página remota con acceso al puente.
 - Erid no lee variables de entorno para activarlo; la aplicación decide en su código cuándo llamar a `devServer`.
 - La política de producción no cambia: no comparte nada con este modo.
 
-**Límite:** las respuestas son de Vite, así que Erid no puede ponerles cabeceras. Sin más, algo que funcione en desarrollo puede fallar en producción. Propuesta: la plantilla de `vite.config.ts` añade con `server.headers` la política de producción más dos orígenes exactos:
-
-```
-connect-src 'self' ws://localhost:5173
-script-src  'self' 'unsafe-inline'     ← preámbulo en línea del plugin de React
-style-src   'self' 'unsafe-inline'     ← Vite inyecta <style> en desarrollo
-```
-
-Falta probarlo; quizá `html.cspNonce` de Vite evite `'unsafe-inline'`.
+**Límite:** las respuestas son de Vite, así que Erid no puede ponerles cabeceras. Sin más, algo que funcione en desarrollo puede fallar en producción. Por eso `vite.config.ts` envía con `server.headers` la política de producción más el WebSocket de HMR (`connect-src 'self' ws://localhost:<puerto>`) y un nonce (`html.cspNonce`) para lo que Vite inyecta en línea. No hace falta `'unsafe-inline'`: un script o estilo en línea sin nonce se bloquea también en desarrollo. Si la aplicación relaja su política en Java, debe relajar lo mismo en este archivo.
 
 Riesgos propios de desarrollo: otro proceso local que ocupe ese puerto obtendría el puente, y `localStorage` es distinto del de producción por ser otro origen.
 
@@ -100,3 +92,12 @@ Primero la CSP (puntos 1 a 4); después el modo desarrollo. Aprobado:
 - **Control sin cabecera:** fallan las comprobaciones de la política y las siete de navegación siguen pasando, así que `onNavigate` bloquea por sí solo. El control se hizo sin el intento de vídeo.
 - **Proceso web:** sin la CSP, cargar el vídeo de prueba rompió el proceso web de WebKit en el devShell, que no tiene `appsink` ni `autoaudiosink` de GStreamer, y la ventana dejó de responder. Sin probar con un medio válido. El adaptador no detecta la caída del proceso web.
 - Sin probar: relajación de `FONT`, `MEDIA` y `STYLE` en la página (solo la cabecera generada), `allowInlineStyles` en la página, workers y `data:` en fuentes.
+
+## Implementación del modo desarrollo (23-12-2026)
+
+`Application.devServer(URI)` valida el origen; `Erid.run` lo rechaza en Native Image; el adaptador carga ese origen y limita a él la navegación. `run-tests.sh` pasa: 340 líneas `OK`, ningún fallo, incluida una ejecución en JVM con Vite 8.4.5 en el puerto 5179.
+
+- **Comprobado:** la página viene de Vite, comandos y eventos funcionan, Fast Refresh cambia un componente de React conservando su estado y sin recargar, la CSP de Vite bloquea `fetch`, imagen externa, script y estilo sin nonce y `eval`, la navegación externa sigue bloqueada y el binario nativo se niega a abrir la ventana.
+- **Control sin las cabeceras de Vite:** fallan las cinco comprobaciones de la política; HMR y el bloqueo de navegación siguen pasando.
+- **Uso en la demo:** arrancar Vite y ejecutar en JVM con `ERID_DEV_SERVER=http://localhost:5173`. La variable la lee la demo, no Erid.
+- **Sin probar:** `127.0.0.1` de extremo a extremo (la plantilla hace escuchar a Vite en `localhost`), el overlay de errores de Vite, la recarga completa de página en modo desarrollo y archivos CSS importados con HMR.
