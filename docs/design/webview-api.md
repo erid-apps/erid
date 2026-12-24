@@ -317,7 +317,9 @@ La aplicación debe llamar a `System.exit(0)` después de `Erid.run`, **cierre q
 | Cierre con `Window.close()`, JVM | 8 de 8 abortan | falla |
 | Cierre por el usuario, JVM | 0 de 8 | 10 abortos y 2 cuelgues en 12 |
 
-En 2.52.6 no hubo ninguna salida limpia sin la llamada (0 de 24) y todas lo fueron con ella (24 de 24). En Native Image con 2.54.3 no se reprodujo (8 intentos por caso). Queda por resolver dentro del adaptador para que la aplicación no tenga que hacerlo.
+En 2.52.6 el aborto sin la llamada es **muy frecuente pero intermitente**: en la segunda auditoría no salió limpia ninguna de 24, y en la cuarta salió limpia 1 de 8. Con ella todas salieron bien (24 de 24). En Native Image con 2.54.3 no se reprodujo (8 intentos por caso). Queda por resolver dentro del adaptador para que la aplicación no tenga que hacerlo.
+
+**Cómo se prueba:** los modos `return` y `return-user` de la autoprueba **no bastan** para detectar este fallo: dejan assets cargándose, cuyas referencias impiden la destrucción que aborta, y salen con 0 aunque falte la llamada. Para eso están `ERID_SCENARIO=exit` y `exit-user`, sin nada pendiente.
 
 La mitigación es frágil: atender al bucle de GTK (`g_main_context_iteration`) después de cerrar la ventana hace que el proceso aborte aunque se llame a `System.exit`. Por eso el adaptador solo vacía la cola hacia el compositor (`gdk_display_flush`) antes de esperar a los comandos.
 
@@ -343,7 +345,7 @@ La página vive en `WebKitWebProcess`. Si ese proceso termina (fallo o falta de 
 
 1. Escribe el motivo en `stderr`.
 2. La primera vez **recarga la página** (si cayó antes de terminar la primera carga, navega a la página inicial). Los eventos se guardan hasta que la página nueva llama a `ready()`, y `onReady` se invoca otra vez.
-3. Si vuelve a caer antes de **30 s** desde la última recarga, **cierra la ventana** como `close()`, sin consultar `onCloseRequested`. `Erid.run` retorna con normalidad: la aplicación no puede distinguirlo de un cierre por `close()`.
+3. Si vuelve a caer antes de **30 s** desde la última recarga, **cierra la ventana** como `close()`, sin consultar `onCloseRequested`. `Erid.run` retorna con normalidad: la aplicación no puede distinguirlo de un cierre por `close()`. Distinguirlo (o avisar de ello) queda aplazado a la v0.2.
 
 Con la ventana ya cerrándose no hace nada. Las cargas de assets en curso se responden o se descartan como siempre.
 
