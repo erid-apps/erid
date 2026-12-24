@@ -24,6 +24,8 @@ public final class Demo {
         })
         .onReady(window -> window.emit("ready", "{}"))
         .build());
+    // Obligatorio por ahora: sin esto el proceso puede abortar al salir (ver "Salida del proceso").
+    System.exit(0);
   }
 }
 ```
@@ -295,7 +297,14 @@ Rangos HTTP, varias ventanas, menús, diálogos, cancelación y plazos de comand
 
 ## Salida del proceso (provisional)
 
-La aplicación debe llamar a `System.exit(0)` después de `Erid.run`. Sin ello, en la JVM y tras cerrar con `Window.close()`, el proceso aborta al salir (8 de 8 intentos con WebKitGTK 2.54.3): `WebKit::WebsiteDataStore` se destruye desde los manejadores de `exit` de libc. No se reprodujo con cierre por el usuario ni en Native Image (8 intentos cada caso). Queda por resolver dentro del adaptador para que la aplicación no tenga que hacerlo.
+La aplicación debe llamar a `System.exit(0)` después de `Erid.run`, **cierre quien cierre la ventana**. Sin ello el proceso puede abortar o quedarse colgado al salir: `WebKit::WebsiteDataStore` se destruye desde los manejadores de `exit` de libc. Qué casos fallan depende, según lo observado, de la versión de WebKitGTK:
+
+| Sin `System.exit(0)` | 2.54.3 (NixOS) | 2.52.6 (Ubuntu 24.04, auditoría) |
+|---|---|---|
+| Cierre con `Window.close()`, JVM | 8 de 8 abortan | falla |
+| Cierre por el usuario, JVM | 0 de 8 | 10 abortos y 2 cuelgues en 12 |
+
+En 2.52.6 no hubo ninguna salida limpia sin la llamada (0 de 24) y todas lo fueron con ella (24 de 24). En Native Image con 2.54.3 no se reprodujo (8 intentos por caso). Queda por resolver dentro del adaptador para que la aplicación no tenga que hacerlo.
 
 La mitigación es frágil: atender al bucle de GTK (`g_main_context_iteration`) después de cerrar la ventana hace que el proceso aborte aunque se llame a `System.exit`. Por eso el adaptador solo vacía la cola hacia el compositor (`gdk_display_flush`) antes de esperar a los comandos.
 

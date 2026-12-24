@@ -14,6 +14,8 @@ Framework de código abierto para aplicaciones de escritorio: lógica en **Java 
 
 La API todavía puede cambiar.
 
+> **Si escribes una aplicación sobre Erid:** llama a `System.exit(0)` justo después de `Erid.run(...)`. Es provisional; sin ello el proceso puede abortar o colgarse al salir, según la versión de WebKitGTK ([detalle](docs/design/webview-api.md#salida-del-proceso-provisional)).
+
 | Carpeta | Contenido |
 |---|---|
 | `framework/` | El framework: `webview-api`, `webview-avaje`, el SDK de JavaScript (`js/`) y la aplicación de ejemplo (`webview-demo`) |

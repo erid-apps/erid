@@ -372,7 +372,9 @@ Implementa el diseño aprobado en [`docs/design/webview-api.md`](docs/design/web
 | 6. Trazas de Java visibles desde JavaScript | El binding no lanza; `CommandException` exige un código |
 | 7. `invoke` colgado y manejadores sin aislar en el SDK | La promesa se rechaza; cada manejador va aparte |
 
-- **Defecto 1:** reproducido en JVM cerrando con `close()` y retornando de `main` (8 de 8); no con cierre por el usuario ni en Native Image (0 de 8 cada caso). `WebKit::WebsiteDataStore` se destruye desde los manejadores de `exit`. La aplicación llama a `System.exit(0)` tras `Erid.run`; queda en la aplicación y no en el adaptador (**decisión aprobada**).
+- **Defecto 1:** el aborto depende, según lo observado, de la versión de WebKitGTK. `WebKit::WebsiteDataStore` se destruye desde los manejadores de `exit`. La aplicación llama a `System.exit(0)` tras `Erid.run`; queda en la aplicación y no en el adaptador (**decisión aprobada**).
+  - WebKitGTK 2.54.3 (NixOS), sin `System.exit(0)`: cerrando con `close()`, 8 de 8 abortos en JVM; con cierre por el usuario, 0 de 8 en JVM; en Native Image, 0 de 8 en cada caso.
+  - WebKitGTK 2.52.6 (Ubuntu 24.04, segunda auditoría), sin `System.exit(0)`: **también falla al cerrar el usuario** (10 abortos y 2 cuelgues en 12 intentos). En total, 0 de 24 salidas limpias sin la llamada y 24 de 24 con ella.
 - **La mitigación es frágil:** atender al bucle de GTK después de cerrar hace que aborte incluso con `System.exit`. El adaptador solo vacía la cola hacia el compositor mientras espera.
 - `framework/run-tests.sh`: 747 líneas `OK`, 0 fallos.
 - **Sin probar:** `System.exit` dentro de un comando, `SIGTERM` con un comando en curso y la repetición de la auditoría en Ubuntu.
