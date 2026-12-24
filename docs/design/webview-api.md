@@ -280,7 +280,7 @@ Código en `framework/` (`webview-api`, `webview-avaje`, `webview-demo`, SDK en 
 - `onCloseRequested` veta o permite el cierre del usuario; `close()` no lo consulta; si lanza una excepción, la ventana se cierra.
 - Tras recargar vuelve a haber cola y `onReady` se invoca de nuevo. Un evento emitido durante la recarga, antes de que cargue la página nueva, puede perderse.
 - `setTitle` está comprobado sobre la ventana GTK.
-- Ante `SIGTERM` o `System.exit`, el adaptador cierra la ventana y espera al bucle de GTK (hasta 5 s) antes de salir. Sin esto el proceso podía caer en el controlador de NVIDIA: 1 de 6 intentos antes, 0 de 60 después, en nativo. Sin probar en JVM; pendiente en el slice; la prueba no está en `run-tests.sh`.
+- Ante `SIGTERM` o `System.exit`, el adaptador cierra la ventana y espera al bucle de GTK (hasta 5 s) antes de salir. Sin esto el proceso podía caer en el controlador de NVIDIA: 1 de 6 intentos antes, 0 de 60 después, en nativo. En JVM, 24 de 24 salieron con código 143 (24-12-2026). Pendiente en el slice; la prueba no está en `run-tests.sh`.
 - Medición nativa en la misma sesión (`framework/results.json`): `webview-demo` 640 ms, 299 MiB de PSS y 22,28 MB; slice 691 ms, 312 MiB y 20,25 MB. La variación entre sesiones es grande y no son la misma aplicación: el slice redibuja cada 100 ms y la demo incluye el código del servidor HTTP de pruebas.
 - Maven se usa aquí por continuidad con el slice; el build del repositorio sigue pendiente (`PROJECT_TRUTH.md` 12.2).
 

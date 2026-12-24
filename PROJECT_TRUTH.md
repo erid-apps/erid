@@ -330,7 +330,7 @@ Implementa el diseño aprobado en [`docs/design/webview-api.md`](docs/design/web
 - `setTitle` cambia el título de la ventana GTK.
 - La cola previa a `ready()` admite 1000 eventos; al llenarse descarta los más antiguos y lo registra una vez.
 
-**Caída al apagar, corregida en el adaptador:** con `SIGTERM` en pleno arranque, la JVM salía mientras GTK seguía dibujando y el proceso podía caer en el controlador de NVIDIA (`SIGFPE` en `libnvidia-glcore`; 1 de 6 intentos). Ahora un gancho de apagado cierra la ventana y espera al bucle de GTK: 0 caídas en 60 intentos en nativo. **Sin probar en JVM. Pendiente en el slice**, que también cayó una vez (`SIGABRT`).
+**Caída al apagar, corregida en el adaptador:** con `SIGTERM` en pleno arranque, la JVM salía mientras GTK seguía dibujando y el proceso podía caer en el controlador de NVIDIA (`SIGFPE` en `libnvidia-glcore`; 1 de 6 intentos). Ahora un gancho de apagado cierra la ventana y espera al bucle de GTK: 0 caídas en 60 intentos en nativo. En JVM se probó después, el 24-12-2026: 24 de 24 salieron con código 143. **Pendiente en el slice**, que también cayó una vez (`SIGABRT`).
 
 **Medición nativa, misma sesión y alternando** (`framework/measure.py`, datos en `framework/results.json`; 7 arranques y 5 medidas de memoria a los 10 s):
 
@@ -359,6 +359,23 @@ Implementa el diseño aprobado en [`docs/design/webview-api.md`](docs/design/web
 
 - Sin la CSP, el intento de cargar el vídeo de prueba rompió el proceso web de WebKit y la ventana dejó de responder. Al devShell le faltan `appsink` y `autoaudiosink` de GStreamer; que esa sea la causa no está confirmado, ni se probó con un vídeo válido. **Erid aún no detecta la caída del proceso web.**
 - CSP no admite `[::1]` como origen: hay que ajustarlo en el diseño del modo desarrollo.
+
+**Auditoría de `4608ca8`** (24-12-2026, hecha en Ubuntu 24.04 + WebKitGTK 2.52.6 + Xvfb; correcciones en `fix/audit-4608ca8`, probadas en NixOS + WebKitGTK 2.54.3):
+
+| Defecto | Corrección |
+|---|---|
+| 1. `SIGABRT` al salir sin `System.exit` | Mitigación provisional (ver abajo) |
+| 2. El cierre no esperaba a los comandos en curso | Se esperan hasta 5 s; si vence el plazo, se registra un aviso |
+| 3. Peticiones `erid://` sin respuesta (Error, `\|`, `%`, ruta muy larga, `contentType` nulo) | Cualquier fallo responde 500; la ruta se extrae sin `java.net.URI` y se valida con un bucle. Las rutas con `\|` o `%` dan 404; sin `contentType`, `application/octet-stream` |
+| 4. `setTitle(null)` terminaba el proceso | Lanza en quien llama; las tareas del hilo de la interfaz no propagan excepciones |
+| 5. `AssetLoader` corre en el hilo de la interfaz | Solo documentado; **por evaluar** |
+| 6. Trazas de Java visibles desde JavaScript | El binding no lanza; `CommandException` exige un código |
+| 7. `invoke` colgado y manejadores sin aislar en el SDK | La promesa se rechaza; cada manejador va aparte |
+
+- **Defecto 1:** reproducido en JVM cerrando con `close()` y retornando de `main` (8 de 8); no con cierre por el usuario ni en Native Image (0 de 8 cada caso). `WebKit::WebsiteDataStore` se destruye desde los manejadores de `exit`. La aplicación llama a `System.exit(0)` tras `Erid.run`; queda en la aplicación y no en el adaptador (**decisión aprobada**).
+- **La mitigación es frágil:** atender al bucle de GTK después de cerrar hace que aborte incluso con `System.exit`. El adaptador solo vacía la cola hacia el compositor mientras espera.
+- `framework/run-tests.sh`: 747 líneas `OK`, 0 fallos.
+- **Sin probar:** `System.exit` dentro de un comando, `SIGTERM` con un comando en curso y la repetición de la auditoría en Ubuntu.
 
 **Modo desarrollo, implementado** (solo JVM):
 
@@ -2992,5 +3009,6 @@ La primera meta no es implementar todo Tauri. Es demostrar una aplicación React
 | 23-12-2026 | Se automatizan las cuatro comprobaciones pendientes del modo desarrollo (369 líneas `OK`). | Sustituye la lista «sin probar» del modo desarrollo |
 | 23-12-2026 | Se elige la licencia Apache-2.0 para Erid; se añaden `LICENSE` y `README.md` en la raíz. | **Decisión aprobada** |
 | 24-12-2026 | Se corrigen 12.2 y 15: la licencia Apache-2.0 ya está decidida y el prototipo vertical ya está hecho. | Corrección de texto desactualizado; sin decisiones nuevas |
+| 24-12-2026 | Se añade a 3.8 la auditoría de `4608ca8`, sus correcciones y `SIGTERM` en JVM (24/24). | Mitigación del defecto 1 en la aplicación: **decisión aprobada** |
 
 **Regla de mantenimiento:** cada cambio de alcance, decisión aprobada, propuesta relevante o evidencia que modifique el diseño debe registrarse aquí y en la sección correspondiente. Mantener explícita la diferencia entre confirmado, propuesto, por validar y pendiente de decisión.
