@@ -34,7 +34,9 @@ import java.util.concurrent.atomic.AtomicInteger;
  * tiempo. "watch" deja solo un comando en bucle que termina al ver {@code isClosed()}.
  * ERID_EXIT_FROM ("ready", "close" o "command"), sin autoprueba, llama a System.exit desde
  * onReady, onCloseRequested o un comando para medir cuánto tarda en salir. ERID_SCENARIO
- * ("sigterm", "crash", "early-crash", "early-crash-dev", "exit", "exit-user" o "big"), también sin autoprueba, prepara lo que
+ * ("sigterm", "crash",
+ * "early-crash", "early-crash-dev", "exit", "exit-user", "big", "reload-slow", "reload-stuck" o
+ * "crash-stuck"), también sin autoprueba, prepara lo que
  * run-tests.sh comprueba desde fuera. Con ERID_DEV_SERVER carga la interfaz desde Vite;
  * la autoprueba de ese modo es "dev".
  */
@@ -67,6 +69,10 @@ public final class Main {
   // Escenario "big".
   private static final int BIG_SIZE = 8 << 20;
   private static volatile boolean bigPassed;
+  // Escenarios "reload-slow", "reload-stuck" y "crash-stuck": cambiar de página con 8 cargas en curso.
+  private static final AtomicInteger heldLoads = new AtomicInteger();
+  private static volatile long replacedAt;
+  private static volatile long replacedInMillis = -1;
 
   private Main() {}
 
@@ -120,6 +126,19 @@ public final class Main {
               .filter(line -> line.startsWith("VmHWM"))
               .forEach(line -> System.out.println("PICO " + line.replaceAll("\\s+", " ")));
           call.window().close();
+          return null;
+        })
+        // Devuelve el número de página, contando desde 1.
+        .command("page", _ -> Integer.toString(pages.incrementAndGet()))
+        // Espera a que las 8 cargas estén dentro del AssetLoader y entonces cambia de página.
+        .command("replacePage", _ -> {
+          while (heldLoads.get() < 8) {
+            Thread.sleep(10);
+          }
+          replacedAt = System.nanoTime();
+          if ("crash-stuck".equals(scenario)) {
+            killWebProcess();
+          }
           return null;
         })
         .command("echo", Command.Invocation::argsJson)
@@ -254,6 +273,13 @@ public final class Main {
             // La página llama a ready() otra vez al cabo de un segundo: entonces se cierra.
             closePolicy = "allow";
             Gtk.userClose();
+          } else if (replacesPage(scenario)) {
+            if (replacedAt == 0) {
+              closeAfterTimeout(window);
+            } else {
+              replacedInMillis = (System.nanoTime() - replacedAt) / 1_000_000;
+              window.close();
+            }
           } else if (scenario != null && scenario.startsWith("early-crash")) {
             pages.incrementAndGet();
             window.close();
@@ -280,6 +306,12 @@ public final class Main {
     }
     Erid.run(application.build());
 
+    if (replacesPage(scenario)) {
+      // Con el tope compartido entre páginas tardaría 10 s, o 30 s y sin llegar a cargar.
+      boolean ok = !timedOut && replacedInMillis >= 0 && replacedInMillis < 3_000;
+      System.exit(check("la página nueva no espera a las cargas de la anterior (" + scenario + ")",
+          ok, replacedInMillis + " ms") ? 0 : 1);
+    }
     if ("big".equals(scenario)) {
       System.exit(bigPassed ? 0 : 1);
     }
@@ -343,6 +375,10 @@ public final class Main {
     }
     // Provisional: sin esto, en la JVM el proceso puede abortar al salir (ver Erid.run).
     System.exit(0);
+  }
+
+  private static boolean replacesPage(String scenario) {
+    return scenario != null && (scenario.startsWith("reload-") || scenario.equals("crash-stuck"));
   }
 
   private static boolean check(String name, boolean ok, String seen) {
@@ -497,6 +533,12 @@ public final class Main {
       // Casos que solo provoca la autoprueba.
       if (path.equals("/big.bin")) {
         return Optional.of(new Asset(null, () -> new ByteArrayInputStream(new byte[BIG_SIZE])));
+      }
+      // Cargas que ocupan un hueco: una tarda 10 s y la otra no termina mientras dura la prueba.
+      if (path.equals("/ten.bin") || path.equals("/hang.bin")) {
+        heldLoads.incrementAndGet();
+        sleep(path.equals("/ten.bin") ? 10_000 : 60_000);
+        return Optional.empty();
       }
       if (path.equals("/stuck.bin")) {
         stuckLoads.incrementAndGet();

@@ -187,8 +187,11 @@ public interface AssetLoader {
 `load` y la lectura de `Asset.Body` corren en un **hilo virtual por petición**, no en el hilo de la interfaz: un asset lento no detiene la ventana ni los comandos. Consecuencias:
 
 - La implementación debe ser segura entre hilos: WebKit pide varios assets a la vez.
-- **Tope interno de 8 cargas a la vez**, sin API para cambiarlo. El hueco se ocupa antes de llamar a `load` y se libera en el hilo de la interfaz tras responder o descartar. Una petición que espera hueco más de **30 s** recibe un **503**. Un `AssetLoader` que no retorna retiene 1 de los 8 huecos hasta que sale el proceso; con 8 así, los demás assets responden 503.
-- El tope acota los cuerpos en el heap de Java, no la memoria total: WebKit guarda una copia nativa de cada respuesta hasta leerla.
+- **Tope interno de 8 cargas a la vez por página**, sin API para cambiarlo. El hueco se ocupa antes de llamar a `load` y se libera en el hilo de la interfaz tras responder o descartar. Las demás esperan mientras la cola avance: el **503** llega si pasan **30 s sin que se libere ningún hueco**. Un `AssetLoader` que no retorna retiene 1 de los 8; con 8 así, los demás assets de esa página responden 503.
+- **Al cambiar de página** (navegación, recarga o caída del proceso web) empieza una generación con 8 huecos libres. Se detecta con `load-changed` (`WEBKIT_LOAD_STARTED`), que llega antes que la petición del documento; `fetch`, el hash y `pushState` no la disparan. Las que esperaban en la anterior no llegan a llamar a `load`.
+- Las cargas de la página anterior que no retornan conservan su hilo y su memoria hasta que terminen o salga el proceso, y varias recargas las acumulan.
+- **Límite: peticiones canceladas en la misma página** (`AbortController`, un elemento retirado). `WebKitURISchemeRequest` de WebKitGTK 6.0 no ofrece señal ni consulta de cancelación: se cargan igual y ocupan hueco.
+- El tope acota los cuerpos en el heap de Java de la página actual, no la memoria total: WebKit guarda una copia nativa de cada respuesta hasta leerla.
 - Si la ventana se cierra durante una carga, el resultado se descarta. Erid no interrumpe el hilo ni lo espera, y el proceso puede salir sin que termine.
 - Una carga que no termina deja su petición pendiente en la página.
 - El cuerpo se lee entero en memoria antes de responder.

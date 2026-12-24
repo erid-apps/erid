@@ -152,6 +152,24 @@ early_crash early-crash-dev JVM "$cache/fw-jvm-early-dev.log" java --enable-nati
 if [ $native = 1 ]; then
   early_crash early-crash "Native Image" "$cache/fw-native-early.log" webview-demo/target/erid-demo
 fi
+# Cambiar de página con los 8 huecos del tope ocupados: la nueva no puede esperar detrás de ellos.
+replaced() { # $1 = escenario, $2 = etiqueta, $3 = registro; el resto, la orden
+  scenario=$1 label=$2 log=$3
+  shift 3
+  ERID_SCENARIO=$scenario timeout 90 "$@" > "$log" 2>&1
+  code=$?
+  if [ $code -eq 0 ] && grep -q '^OK    la página nueva' "$log" && ! grep -q 'CRITICAL' "$log"; then
+    echo "OK    $label: $scenario, la página nueva carga en $(sed -n 's/^OK    la página nueva.*-> //p' "$log")"
+  else
+    echo "FALLO $label: $scenario, código $code"; grep -E '^(OK|FALLO)|erid:|CRITICAL' "$log"; status=1
+  fi
+}
+for scenario in reload-slow reload-stuck crash-stuck; do
+  replaced $scenario JVM "$cache/fw-jvm-$scenario.log" java --enable-native-access=ALL-UNNAMED -cp "$cp" dev.erid.demo.Main
+  if [ $native = 1 ]; then
+    replaced $scenario "Native Image" "$cache/fw-native-$scenario.log" webview-demo/target/erid-demo
+  fi
+done
 # Defecto 1 (SIGABRT al salir). Los modos "return" y "return-user" de la autoprueba NO bastan para
 # vigilarlo: dejan assets cargándose (stuck.bin, slow.bin) cuyas referencias impiden la destrucción
 # que aborta, así que salen con 0 aunque falte System.exit(0). "exit" y "exit-user" solo cargan la

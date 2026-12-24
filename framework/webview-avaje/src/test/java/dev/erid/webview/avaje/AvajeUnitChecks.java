@@ -1,8 +1,12 @@
 package dev.erid.webview.avaje;
 
 import dev.erid.webview.Asset;
+import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Pruebas sin ventana ni bibliotecas nativas: no deben tocar {@code Linux}. Ver run-tests.sh.
@@ -15,6 +19,7 @@ public final class AvajeUnitChecks {
     json();
     assetPath();
     crashPolicy();
+    loadLimiter();
     System.exit(failures == 0 ? 0 : 1);
   }
 
@@ -87,6 +92,123 @@ public final class AvajeUnitChecks {
     equal("caída: el plazo no se renueva al cerrar; a los 30 s recarga", true,
         policy.shouldReload(25 * second));
     equal("caída: y otra enseguida cierra", false, policy.shouldReload(26 * second));
+  }
+
+  private static void loadLimiter() {
+    var clock = new AtomicLong();
+    var limiter = new LoadLimiter(2, Duration.ofSeconds(30), clock::get);
+    var first = limiter.ticket();
+    var second = limiter.ticket();
+    equal("cargas: hay hueco", LoadLimiter.Outcome.ACQUIRED, outcome(acquiring(first)));
+    equal("cargas: y otro", LoadLimiter.Outcome.ACQUIRED, outcome(acquiring(second)));
+
+    // Cola de 4 sobre 2 huecos ocupados: se libera uno cada 20 s, 80 s en total.
+    var held = new java.util.ArrayDeque<>(List.of(first, second));
+    var queue = new java.util.ArrayList<LoadLimiter.Ticket>();
+    var results = new java.util.ArrayList<CompletableFuture<LoadLimiter.Outcome>>();
+    for (int i = 0; i < 4; i++) {
+      queue.add(limiter.ticket());
+      results.add(acquiring(queue.get(i)));
+    }
+    for (int waiting = 4; waiting > 0; waiting--) {
+      awaitWaiting(limiter, waiting);
+      clock.addAndGet(20 * SECOND);
+      limiter.recheck();
+      awaitWaiting(limiter, waiting);
+      held.poll().release();
+      awaitWaiting(limiter, waiting - 1);
+      // Entra una cualquiera de las que esperan.
+      var next = CompletableFuture.anyOf(results.toArray(CompletableFuture[]::new));
+      next.completeOnTimeout(null, 2, TimeUnit.SECONDS).join();
+      for (int i = 0; i < results.size(); i++) {
+        if (results.get(i).isDone()) {
+          if (outcome(results.get(i)) == LoadLimiter.Outcome.ACQUIRED) {
+            held.add(queue.get(i));
+          }
+          queue.remove(i);
+          results.remove(i);
+          break;
+        }
+      }
+    }
+    check("cargas: una cola que avanza no caduca aunque dure 80 s",
+        queue.isEmpty() && held.size() == 2, "en cola " + queue.size() + ", con hueco " + held.size());
+
+    var starved = acquiring(limiter.ticket());
+    awaitWaiting(limiter, 1);
+    clock.addAndGet(29 * SECOND);
+    limiter.recheck();
+    awaitWaiting(limiter, 1);
+    check("cargas: a los 29 s sin avances sigue esperando", !starved.isDone(), starved);
+    clock.addAndGet(2 * SECOND);
+    limiter.recheck();
+    equal("cargas: a los 30 s sin avances caduca", LoadLimiter.Outcome.TIMEOUT, outcome(starved));
+
+    var queued = limiter.ticket();
+    var waiting = acquiring(queued);
+    awaitWaiting(limiter, 1);
+    limiter.advance();
+    equal("cargas: quien esperaba en la generación anterior queda obsoleto",
+        LoadLimiter.Outcome.STALE, outcome(waiting));
+    var fresh = List.of(limiter.ticket(), limiter.ticket());
+    check("cargas: las retenidas de la generación 1 no ocupan la 2",
+        fresh.stream().allMatch(t -> outcome(acquiring(t)) == LoadLimiter.Outcome.ACQUIRED), "");
+
+    for (var old : held) {
+      check("cargas: la generación anterior se reconoce", old.stale(), "");
+      old.release();
+    }
+    fresh.get(0).release();
+    fresh.get(0).release();
+    queued.release();
+    // En la generación 2: los dos huecos libres y ni uno más.
+    equal("cargas: soltar dos veces no crea huecos: entra uno",
+        LoadLimiter.Outcome.ACQUIRED, outcome(acquiring(limiter.ticket())));
+    var extra = acquiring(limiter.ticket());
+    awaitWaiting(limiter, 1);
+    check("cargas: y el siguiente espera", !extra.isDone(), extra);
+    limiter.advance();
+
+    clock.addAndGet(300 * SECOND);
+    var idle = new LoadLimiter(1, Duration.ofSeconds(30), clock::get);
+    var holder = idle.ticket();
+    outcome(acquiring(holder));
+    clock.addAndGet(300 * SECOND);
+    var late = acquiring(idle.ticket());
+    awaitWaiting(idle, 1);
+    check("cargas: tras un rato inactivo no se caduca de entrada", !late.isDone(), late);
+    holder.release();
+    equal("cargas: y entra al liberarse", LoadLimiter.Outcome.ACQUIRED, outcome(late));
+  }
+
+  private static final long SECOND = 1_000_000_000L;
+
+  private static CompletableFuture<LoadLimiter.Outcome> acquiring(LoadLimiter.Ticket ticket) {
+    var result = new CompletableFuture<LoadLimiter.Outcome>();
+    Thread.ofVirtual().start(() -> {
+      try {
+        result.complete(ticket.acquire());
+      } catch (InterruptedException e) {
+        result.completeExceptionally(e);
+      }
+    });
+    return result;
+  }
+
+  /** null si no termina: así una prueba rota falla en lugar de colgarse. */
+  private static LoadLimiter.Outcome outcome(CompletableFuture<LoadLimiter.Outcome> result) {
+    try {
+      return result.get(2, TimeUnit.SECONDS);
+    } catch (Exception e) {
+      return null;
+    }
+  }
+
+  private static void awaitWaiting(LoadLimiter limiter, int count) {
+    long deadline = System.nanoTime() + 2 * SECOND;
+    while (limiter.waiting() != count && System.nanoTime() < deadline) {
+      Thread.onSpinWait();
+    }
   }
 
   private static void path(String expected, String uri) {

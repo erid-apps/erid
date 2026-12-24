@@ -17,12 +17,13 @@ import java.lang.invoke.MethodType;
  * Caída de {@code WebKitWebProcess}: sin esto la ventana quedaría inservible y nadie se enteraría.
  * A la primera se recarga la página; si vuelve a caer enseguida, se cierra la ventana.
  *
- * <p>Avaje no expone el WebView y lo mete en la ventana al cargar la primera página: se espera a
- * {@code notify::child}. Todo ocurre en el hilo de la interfaz.
+ * <p>También avisa del cambio de página, para el tope de cargas. Avaje no expone el WebView: se
+ * espera a {@code notify::child}. Todo ocurre en el hilo de la interfaz.
  */
 final class WebProcess {
 
   private static final Linker LINKER = Linker.nativeLinker();
+  private static final int LOAD_STARTED = 0; // WEBKIT_LOAD_STARTED
   private static final CrashPolicy POLICY = new CrashPolicy();
   private static final String[] REASONS = {"fallo", "límite de memoria", "terminado por la API"};
 
@@ -61,9 +62,28 @@ final class WebProcess {
                 "terminated", MethodType.methodType(
                     void.class, MemorySegment.class, int.class, MemorySegment.class)),
             FunctionDescriptor.ofVoid(ADDRESS, JAVA_INT, ADDRESS));
+        connect(child, "load-changed", MethodHandles.lookup().findStatic(WebProcess.class,
+                "loadChanged", MethodType.methodType(
+                    void.class, MemorySegment.class, int.class, MemorySegment.class)),
+            FunctionDescriptor.ofVoid(ADDRESS, JAVA_INT, ADDRESS));
       }
     } catch (Throwable e) {
       System.err.println("erid: no se pudo vigilar el proceso web: " + e);
+    }
+  }
+
+  /**
+   * Upcall de {@code load-changed}, solo del marco principal: no puede lanzar. Al empezar una
+   * navegación (también al recargar) la página anterior deja de importar; un {@code fetch} no la
+   * dispara.
+   */
+  private static void loadChanged(MemorySegment view, int event, MemorySegment data) {
+    try {
+      if (event == LOAD_STARTED) {
+        Linux.newPage();
+      }
+    } catch (Throwable e) {
+      System.err.println("erid: fallo al empezar una carga: " + e);
     }
   }
 
@@ -78,6 +98,8 @@ final class WebProcess {
         System.err.println("erid: el proceso web terminó (" + cause + "); se recarga la página");
         // Los eventos se guardan hasta que la página nueva llame a ready().
         window.pageLoading();
+        // Las cargas de la página muerta no pueden frenar a la recarga.
+        Linux.newPage();
         // Fuera de la emisión de la señal: no se toca la vista mientras WebKit la está avisando.
         window.dispatchLater(WebProcess::reload);
       } else {

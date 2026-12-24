@@ -10,6 +10,14 @@ export async function scenario(name: string) {
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
   ready();
+  if (name.startsWith("reload-") || name === "crash-stuck") {
+    if ((await invoke<number>("page")) === 1) {
+      const file = name === "reload-slow" ? "ten.bin" : "hang.bin";
+      for (let n = 0; n < 8; n++) void fetch(`${file}?${n}`).catch(() => {});
+      await invoke("replacePage");
+      if (name !== "crash-stuck") location.reload();
+    }
+  }
   if (name === "big") {
     const load = async (n: number) => {
       const response = await fetch(`big.bin?${n}`);
