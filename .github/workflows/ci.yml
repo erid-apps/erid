@@ -62,6 +62,12 @@ jobs:
           ERID_ONLINE: "1"
         run: xvfb-run -a dbus-run-session -- framework/run-tests.sh --jvm
 
+      # run-tests.sh omite la fase test de Maven: esto comprueba que "mvn test" sigue ejecutando las
+      # unitarias. Mismo repositorio que el paso anterior.
+      - name: Pruebas unitarias desde Maven
+        working-directory: framework
+        run: mvn -B -ntp -Dmaven.repo.local="$GITHUB_WORKSPACE/vertical-slice/.cache/m2" test
+
       - name: Guardar registros
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
