@@ -52,6 +52,7 @@ La inspiración principal es Tauri, especialmente su enfoque de WebView del sist
 ## 1.2. Modelo del proyecto — confirmado
 
 - Será un proyecto **open source**.
+- Licencia: **Apache-2.0** (decidida el 23-12-2026; texto en `LICENSE`).
 - El objetivo declarado no es venderlo ni convertirlo inicialmente en un producto comercial.
 - Debe permanecer accesible para que cualquier persona interesada pueda estudiarlo, utilizarlo y continuar su desarrollo.
 - Se contempla utilizar IA para desarrollar al menos los cimientos. El código generado deberá revisarse, probarse y documentarse; la IA no sustituye la validación de la integración nativa.
@@ -2989,5 +2990,6 @@ La primera meta no es implementar todo Tauri. Es demostrar una aplicación React
 | 23-12-2026 | Se añade a 3.8 la CSP implementada, sus 312 comprobaciones, los hallazgos sobre el proceso web y `[::1]`, y lo que queda sin probar. | Sustituye el límite «sin CSP»; diseño de CSP y modo desarrollo aprobado el mismo día |
 | 23-12-2026 | Se añade a 3.8 el modo desarrollo implementado: `devServer` solo en JVM, CSP en `vite.config.ts` con nonce, 340 comprobaciones, control sin cabeceras y lo que queda sin probar. | Sustituye el límite «diseñado y sin implementar»; sin cambios de decisión |
 | 23-12-2026 | Se automatizan las cuatro comprobaciones pendientes del modo desarrollo (369 líneas `OK`). | Sustituye la lista «sin probar» del modo desarrollo |
+| 23-12-2026 | Se elige la licencia Apache-2.0 para Erid; se añaden `LICENSE` y `README.md` en la raíz. | **Decisión aprobada** |
 
 **Regla de mantenimiento:** cada cambio de alcance, decisión aprobada, propuesta relevante o evidencia que modifique el diseño debe registrarse aquí y en la sección correspondiente. Mantener explícita la diferencia entre confirmado, propuesto, por validar y pendiente de decisión.
