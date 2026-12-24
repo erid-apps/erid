@@ -364,16 +364,17 @@ Implementa el diseño aprobado en [`docs/design/webview-api.md`](docs/design/web
 
 - La aplicación debe llamar a `System.exit(0)` tras `Erid.run`, cierre quien cierre la ventana (**decisión aprobada**). Sin ello el proceso puede abortar o colgarse al salir; la mitigación es frágil ([detalle](docs/design/webview-api.md#salida-del-proceso-provisional)).
 - Al cerrar se espera hasta 5 s a los comandos en curso; `Window.isClosed()` les avisa. No se interrumpen hilos. `System.exit` desde `onReady`, `onCloseRequested` o un comando tarda ~5 s.
-- `AssetLoader` corre en un hilo virtual por petición y debe ser seguro entre hilos. Como mucho 8 cargas a la vez (503 tras 30 s sin hueco) y cada cuerpo se lee entero en memoria.
+- `AssetLoader` corre en un hilo virtual por petición y debe ser seguro entre hilos. Como mucho 8 cargas a la vez por página (503 tras 30 s sin que se libere ningún hueco; al navegar, recargar o caer el proceso web hay 8 nuevos) y cada cuerpo se lee entero en memoria.
 - Si cae el proceso web, la página se recarga una vez; a la segunda en 30 s la ventana se cierra. El estado no guardado de la página se pierde.
-- Pruebas: `framework/run-tests.sh` (ventana y unitarias) y `mvn test` (solo unitarias). En NixOS con 2.54.3: 1230 `OK` y 0 fallos. En Ubuntu 24.04 con 2.52.6, sobre `1770fb9`: JVM 690 y Native Image 1230, sin fallos (runs `51664979068` y `51664976671`). La CI de `main` sobre `cc721e1` (run `51668086381`) pasó, con el job nativo en 7 min 39 s. Con las correcciones de la cuarta auditoría, 1239 `OK` y 0 fallos en NixOS y en Ubuntu (run `51678412569`, sobre `7bf19ed`): salidas `exit` y `exit-user` limpias con `System.exit(0)` (8 de 8 en JVM, 2 de 2 en nativo) y 60 assets de 8 MB completos con un pico de ~1,5–1,6 GB. El job nativo tardó 8 min 51 s, frente a 7 min 39 s, en línea con los escenarios nuevos.
+- Pruebas: `framework/run-tests.sh` (ventana y unitarias) y `mvn test` (solo unitarias). En NixOS con 2.54.3: 1230 `OK` y 0 fallos. En Ubuntu 24.04 con 2.52.6, sobre `1770fb9`: JVM 690 y Native Image 1230, sin fallos (runs `51664979068` y `51664976671`). La CI de `main` sobre `cc721e1` (run `51668086381`) pasó, con el job nativo en 7 min 39 s. Con las correcciones de la cuarta auditoría, 1239 `OK` y 0 fallos en NixOS y en Ubuntu (run `51678412569`, sobre `7bf19ed`): salidas `exit` y `exit-user` limpias con `System.exit(0)` (8 de 8 en JVM, 2 de 2 en nativo) y 60 assets de 8 MB completos con un pico de ~1,5–1,6 GB. El job nativo tardó 8 min 51 s, frente a 7 min 39 s, en línea con los escenarios nuevos. Con las correcciones de la quinta auditoría, en NixOS: 1258 `OK` y 0 fallos; sin `System.exit(0)`, `exit` y `exit-user` fallan 8 de 8. Sin probar en Ubuntu.
+- Límites del tope de cargas: las de páginas anteriores que no retornan conservan hilo y memoria, y una petición cancelada en la misma página no se detecta.
 
-**Auditorías** (hallazgos, correcciones y mediciones de cada una): [`4608ca8`](docs/audits/audit-4608ca8.md), [`901d6a6`](docs/audits/audit-901d6a6.md), [`c1ddfed`](docs/audits/audit-c1ddfed.md) y [`cc721e1`](docs/audits/audit-cc721e1.md). Recomendación vigente (hallazgo 11): antes de fusionar cambios en FFM o en la metadata de GraalVM, lanzar `workflow_dispatch`, porque el job `native` no corre en los PR.
+**Auditorías** (hallazgos, correcciones y mediciones de cada una): [`4608ca8`](docs/audits/audit-4608ca8.md), [`901d6a6`](docs/audits/audit-901d6a6.md), [`c1ddfed`](docs/audits/audit-c1ddfed.md), [`cc721e1`](docs/audits/audit-cc721e1.md) y [`c0a60ab`](docs/audits/audit-c0a60ab.md). Recomendación vigente (hallazgo 11): antes de fusionar cambios en FFM o en la metadata de GraalVM, lanzar `workflow_dispatch`, porque el job `native` no corre en los PR.
 
 **Pendiente:**
 
 - Resolver la salida del proceso dentro del adaptador.
-- Ejecutar en 2.52.6 el control negativo (`ERID_SKIP_EXIT`): `exit` y `exit-user` aún no se han visto fallar allí.
+- Validar `fix/audit-c0a60ab` en Ubuntu y en la CI, incluido `exit-control.sh`.
 - Avisar a la aplicación de un cierre por caída del proceso web (v0.2).
 - Probar los pasos del README desde cero con Nix.
 - Repetir la medición de `framework/results.json` y fijar el umbral de PSS.
@@ -3025,5 +3026,6 @@ La primera meta no es implementar todo Tauri. Es demostrar una aplicación React
 | 24-12-2026 | Se registra en 3.8 la corrección del defecto 5 (carga de assets fuera del hilo de GTK). | Sin cambios de decisión |
 | 24-12-2026 | El histórico de las tres auditorías pasa de 3.8 a `docs/audits/`; 3.8 queda con el estado vigente y los pendientes. Se registran las correcciones de la tercera (`c1ddfed`). | Sin cambios de decisión |
 | 24-12-2026 | Se registran en 3.8 la cuarta auditoría (`cc721e1`) y sus correcciones: tope de cargas, caída antes de la primera página y escenarios de salida. | Sin cambios de decisión |
+| 24-12-2026 | Se registran en 3.8 la quinta auditoría (`c0a60ab`) y sus correcciones: tope de cargas por página y control negativo de la salida. | Sin cambios de decisión |
 
 **Regla de mantenimiento:** cada cambio de alcance, decisión aprobada, propuesta relevante o evidencia que modifique el diseño debe registrarse aquí y en la sección correspondiente. Mantener explícita la diferencia entre confirmado, propuesto, por validar y pendiente de decisión.
