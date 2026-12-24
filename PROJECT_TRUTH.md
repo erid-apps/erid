@@ -2663,7 +2663,7 @@ Para Linux x86_64 hay evidencia parcial en 3.8 (Native Image, memoria, hilos y e
 ## 12.2. Decisiones pendientes
 
 1. Nombre definitivo de la CLI (el del proyecto es Erid, ADR 0001).
-2. Licencia: MIT, Apache-2.0 u otra.
+2. Licencia: **DECIDIDA (23-12-2026): Apache-2.0** (`LICENSE`).
 3. Adoptar Avaje Webview, contribuir a él, crear un fork o implementar otro adaptador.
    - **PROPUESTO, sin aceptar** ([ADR 0002](docs/adr/0002-avaje-webview-adoption-and-upstream-strategy.md)).
 4. Sistema de build del propio repositorio: Maven o Gradle.
@@ -2925,7 +2925,7 @@ Fuentes consultadas para esta versión del documento. Las páginas de versiones 
 
 # 15. Resumen ejecutivo para retomar el proyecto
 
-**Estado actual (23-12-2026, ADR 0001):** el proyecto es **Erid**. La CLI, el instalador y TUF (bloque 7) pasan a Fase 2. La Fase 1 es un vertical slice en Linux con Java 25, Avaje Webview y React/Vite; ya funciona en JVM y Native Image y se ha comparado con Tauri 2, que sale mejor en arranque, memoria y tamaño (3.8). En Linux ya carga los assets con origen propio `erid://localhost`. El [ADR 0002](docs/adr/0002-avaje-webview-adoption-and-upstream-strategy.md), en estado «Propuesto», cierra la exploración arquitectónica; la API de la v0.1 (`docs/design/webview-api.md`) está aprobada y tiene una primera implementación para Linux en `framework/` (3.8).
+**Estado actual (23-12-2026, ADR 0001):** el proyecto es **Erid**. La CLI, el instalador y TUF (bloque 7) pasan a Fase 2. La Fase 1 es un vertical slice en Linux con Java 25, Avaje Webview y React/Vite; ya funciona en JVM y Native Image y se ha comparado con Tauri 2, que sale mejor en arranque, memoria y tamaño (3.8). En Linux ya carga los assets con origen propio `erid://localhost`. El [ADR 0002](docs/adr/0002-avaje-webview-adoption-and-upstream-strategy.md), en estado «Propuesto», cierra la exploración arquitectónica; la API de la v0.1 (`docs/design/webview-api.md`) está aprobada y el prototipo está hecho: `framework/` la implementa para Linux, con CSP estricta y modo desarrollo (3.8). La licencia es **Apache-2.0**.
 
 La idea es un framework open source de escritorio con **Java local como backend y frontend web**, inspirado en Tauri por su consumo contenido y uso del WebView del sistema.
 
@@ -2947,9 +2947,9 @@ La sección 7.17 evalúa el lenguaje/cliente TUF de la CLI. La fotografía ofici
 
 La sección 7.16 investiga el catálogo confiable de toolchains. La propuesta distingue catálogo declarativo, metadata autenticada y artefacto. TUF 1.0.37 es la referencia principal para roles Root/Targets/Snapshot/Timestamp, expiración, rollback, freeze, delegaciones y hashes/tamaños de targets; aún no se ha aprobado implementarlo ni seleccionado cliente. La página oficial de TUF lista clientes Python, Go, JavaScript y Rust, pero no un cliente Java generalista. `sigstore-java` integra TUF para raíces de confianza de Sigstore y aparece en la conformidad del 23-12-2026 con 94 aprobadas, 0 fallidas y 25 xfailed (79 %); su API pública estable no permite asumir que sea cliente genérico para JWeb. La sección 7.17 evalúa Java, Go, Rust y helper nativo; recomienda provisionalmente prototipar una CLI completa Go con `go-tuf/v2`, sin aprobar aún el lenguaje. `sigstore-tuf` Rust es alternativa de prototipo. Ambos descargadores integrados bufferizan targets completos, por lo que JWeb debe investigar un camino streaming. El catálogo debe ser curado y declarativo, no ejecutar scripts externos; registrar versión exacta, plataforma/ABI, longitud, SHA-256, URLs/mirrors, licencia, procedencia y método de verificación upstream. Node, Adoptium y Maven documentan mecanismos de checksum/firma; Gradle permite fijar checksum en sus wrappers. `jweb.lock` y canales que resuelven a versiones exactas se proponen para reproducibilidad. Formato, raíz y custodia de claves, TUF cliente, modo offline, revocaciones, canales y lockfile permanecen pendientes; ver sección 7.16.
 
-La primera meta no es implementar todo Tauri. Es demostrar una aplicación React que invoque Java mediante un bridge, cargue assets locales y pueda compilarse a Native Image sin JVM externa. Después se compara con Tauri en memoria total, CPU, arranque, tamaño y estabilidad. Los umbrales de rendimiento, el nombre, la licencia, el build system, los presupuestos de instalación y varias decisiones de distribución permanecen pendientes.
+La primera meta no es implementar todo Tauri. Es demostrar una aplicación React que invoque Java mediante un bridge, cargue assets locales y pueda compilarse a Native Image sin JVM externa. Después se compara con Tauri en memoria total, CPU, arranque, tamaño y estabilidad. Los umbrales de rendimiento, el build system del repositorio, los presupuestos de instalación y varias decisiones de distribución permanecen pendientes; el nombre (Erid) y la licencia (Apache-2.0) están decididos.
 
-**Próximo paso técnico recomendado:** prototipo vertical mínimo en Linux: Avaje Webview + Java 25 + React/Vite + una llamada JavaScript → Java; luego Native Image y benchmark frente a Tauri. No ampliar el alcance hasta validar este camino.
+**Próximo paso técnico recomendado:** el prototipo vertical en Linux, Native Image y el benchmark frente a Tauri **ya están hechos**. Quedan la CI con la preparación desde cero, los defectos de auditoría pendientes y la revisión del ADR 0002 el 20-01-2027.
 
 ---
 
@@ -2991,5 +2991,6 @@ La primera meta no es implementar todo Tauri. Es demostrar una aplicación React
 | 23-12-2026 | Se añade a 3.8 el modo desarrollo implementado: `devServer` solo en JVM, CSP en `vite.config.ts` con nonce, 340 comprobaciones, control sin cabeceras y lo que queda sin probar. | Sustituye el límite «diseñado y sin implementar»; sin cambios de decisión |
 | 23-12-2026 | Se automatizan las cuatro comprobaciones pendientes del modo desarrollo (369 líneas `OK`). | Sustituye la lista «sin probar» del modo desarrollo |
 | 23-12-2026 | Se elige la licencia Apache-2.0 para Erid; se añaden `LICENSE` y `README.md` en la raíz. | **Decisión aprobada** |
+| 24-12-2026 | Se corrigen 12.2 y 15: la licencia Apache-2.0 ya está decidida y el prototipo vertical ya está hecho. | Corrección de texto desactualizado; sin decisiones nuevas |
 
 **Regla de mantenimiento:** cada cambio de alcance, decisión aprobada, propuesta relevante o evidencia que modifique el diseño debe registrarse aquí y en la sección correspondiente. Mantener explícita la diferencia entre confirmado, propuesto, por validar y pendiente de decisión.
