@@ -36,4 +36,17 @@ En NixOS con WebKitGTK 2.54.3, sin red:
 - `echo` con un asset lento: 1–3 ms; dos en paralelo: 1002–1003 ms. `System.exit`: 5,12–5,20 s. `SIGTERM`: 143 a los 5,13–5,19 s, con aviso.
 - 60 assets en Native Image con `-Xmx256m`: 60 de 60, pico de 1,4–1,5 GB.
 
-**Sin probar:** Ubuntu 24.04 y la CI; que `exit-user` falle sin `System.exit(0)` (requiere 2.52.6); la caída antes de la primera página en modo desarrollo con Vite (se probó con un servidor local propio) y en Native Image no aplica ese modo.
+En Ubuntu 24.04 con WebKitGTK 2.52.6, sobre `7bf19ed` (PR #6), sin fallos:
+
+| Ejecución | `run-tests.sh` | `mvn -B test` | Native Image |
+|---|---|---|---|
+| PR (run `51678414974`) | 695 `OK`, 4 min 27 s | 107 `OK` | omitido en los PR |
+| `workflow_dispatch` (run `51678412569`) | 695 `OK`, 4 min 22 s | 107 `OK` | 1239 `OK`, 8 min 51 s |
+
+- #17: la página se vuelve a cargar en modo normal y de desarrollo, y en Native Image.
+- #18: 60 de 60 en JVM y nativo, con un pico del proceso principal de ~1,5–1,6 GB.
+- `exit` y `exit-user` con `System.exit(0)`: 8 de 8 salidas limpias en JVM y 2 de 2 en nativo.
+- `echo` 1–4 ms, `System.exit` ~5,0 s y `SIGTERM` 143 con aviso.
+- El job nativo pasó de 7 min 39 s a 8 min 51 s. Coincide con los escenarios nuevos y no parece una regresión, aunque no se ha medido cuánto aporta cada uno: comprobarlo en la ejecución de `main`.
+
+**Sin probar:** el control negativo con `ERID_SKIP_EXIT` en 2.52.6, así que `exit` y `exit-user` no se han visto fallar allí; la caída antes de la primera página en modo desarrollo con Vite (se probó con un servidor local de la demo).

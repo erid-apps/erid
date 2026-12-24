@@ -366,15 +366,14 @@ Implementa el diseño aprobado en [`docs/design/webview-api.md`](docs/design/web
 - Al cerrar se espera hasta 5 s a los comandos en curso; `Window.isClosed()` les avisa. No se interrumpen hilos. `System.exit` desde `onReady`, `onCloseRequested` o un comando tarda ~5 s.
 - `AssetLoader` corre en un hilo virtual por petición y debe ser seguro entre hilos. Como mucho 8 cargas a la vez (503 tras 30 s sin hueco) y cada cuerpo se lee entero en memoria.
 - Si cae el proceso web, la página se recarga una vez; a la segunda en 30 s la ventana se cierra. El estado no guardado de la página se pierde.
-- Pruebas: `framework/run-tests.sh` (ventana y unitarias) y `mvn test` (solo unitarias). En NixOS con 2.54.3: 1230 `OK` y 0 fallos. En Ubuntu 24.04 con 2.52.6, sobre `1770fb9`: JVM 690 y Native Image 1230, sin fallos (runs `51664979068` y `51664976671`). La CI de `main` sobre `cc721e1` (run `51668086381`) pasó, con el job nativo en 7 min 39 s. Con las correcciones de la cuarta auditoría, en NixOS: 1239 `OK` y 0 fallos.
+- Pruebas: `framework/run-tests.sh` (ventana y unitarias) y `mvn test` (solo unitarias). En NixOS con 2.54.3: 1230 `OK` y 0 fallos. En Ubuntu 24.04 con 2.52.6, sobre `1770fb9`: JVM 690 y Native Image 1230, sin fallos (runs `51664979068` y `51664976671`). La CI de `main` sobre `cc721e1` (run `51668086381`) pasó, con el job nativo en 7 min 39 s. Con las correcciones de la cuarta auditoría, 1239 `OK` y 0 fallos en NixOS y en Ubuntu (run `51678412569`, sobre `7bf19ed`): salidas `exit` y `exit-user` limpias con `System.exit(0)` (8 de 8 en JVM, 2 de 2 en nativo) y 60 assets de 8 MB completos con un pico de ~1,5–1,6 GB. El job nativo tardó 8 min 51 s, frente a 7 min 39 s, en línea con los escenarios nuevos.
 
 **Auditorías** (hallazgos, correcciones y mediciones de cada una): [`4608ca8`](docs/audits/audit-4608ca8.md), [`901d6a6`](docs/audits/audit-901d6a6.md), [`c1ddfed`](docs/audits/audit-c1ddfed.md) y [`cc721e1`](docs/audits/audit-cc721e1.md). Recomendación vigente (hallazgo 11): antes de fusionar cambios en FFM o en la metadata de GraalVM, lanzar `workflow_dispatch`, porque el job `native` no corre en los PR.
 
 **Pendiente:**
 
-- Validar `fix/audit-cc721e1` en Ubuntu y en la CI.
 - Resolver la salida del proceso dentro del adaptador.
-- Comprobar en 2.52.6 que `exit-user` falla sin `System.exit(0)`.
+- Ejecutar en 2.52.6 el control negativo (`ERID_SKIP_EXIT`): `exit` y `exit-user` aún no se han visto fallar allí.
 - Avisar a la aplicación de un cierre por caída del proceso web (v0.2).
 - Probar los pasos del README desde cero con Nix.
 - Repetir la medición de `framework/results.json` y fijar el umbral de PSS.
