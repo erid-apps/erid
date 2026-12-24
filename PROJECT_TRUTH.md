@@ -368,7 +368,7 @@ Implementa el diseño aprobado en [`docs/design/webview-api.md`](docs/design/web
 | 2. El cierre no esperaba a los comandos en curso | Se esperan hasta 5 s; si vence el plazo, se registra un aviso |
 | 3. Peticiones `erid://` sin respuesta (Error, `\|`, `%`, ruta muy larga, `contentType` nulo) | Cualquier fallo responde 500; la ruta se extrae sin `java.net.URI` y se valida con un bucle. Las rutas con `\|` o `%` dan 404; sin `contentType`, `application/octet-stream` |
 | 4. `setTitle(null)` terminaba el proceso | Lanza en quien llama; las tareas del hilo de la interfaz no propagan excepciones |
-| 5. `AssetLoader` corre en el hilo de la interfaz | Solo documentado; **por evaluar** |
+| 5. `AssetLoader` corre en el hilo de la interfaz | Solo documentado entonces; corregido después (ver abajo) |
 | 6. Trazas de Java visibles desde JavaScript | El binding no lanza; `CommandException` exige un código |
 | 7. `invoke` colgado y manejadores sin aislar en el SDK | La promesa se rechaza; cada manejador va aparte |
 
@@ -402,6 +402,15 @@ Implementa el diseño aprobado en [`docs/design/webview-api.md`](docs/design/web
 - En las dos primeras ejecuciones, con 2.52.6, la salida con `System.exit` desde `onReady`, `onCloseRequested` y un comando tardó entre 5,01 y 5,04 s (JVM y nativo), e `isClosed()` terminó el comando en bucle en 17–19 ms.
 - El modo `return-user`, añadido después, comprueba que tras el cierre por el usuario y con `System.exit(0)` el proceso sale limpio; `return` sigue cubriendo `close()`. En NixOS con 2.54.3: 1180 `OK` y 0 fallos (`sh` y `dash`).
 - **Sin probar:** `SIGTERM` con un comando en curso; que `return-user` falle si se quita `System.exit(0)` (con 2.54.3 el cierre por el usuario no aborta y el control requiere 2.52.6).
+
+**Defecto 5, corregido** (24-12-2026, `feat/async-asset-loader`, PR #4):
+
+- `AssetLoader` y `Asset.Body` corren en un hilo virtual por petición. El adaptador guarda su propia referencia al `WebKitURISchemeRequest` (`g_object_ref`), vuelve al hilo de GTK para responder y la suelta (`g_object_unref`). Con la ventana cerrándose, descarta la respuesta.
+- **Cambia el contrato:** `AssetLoader` se llama en paralelo y debe ser seguro entre hilos. Erid no interrumpe las cargas ni las espera al cerrar.
+- `echo` con un asset de 1 s cargando, en NixOS: 902–904 ms antes, 1–3 ms después (JVM y nativo).
+- En Ubuntu 24.04 con 2.52.6, sobre `900402b` (antes de rebasar): JVM 607 `OK`; Native Image 1068 `OK`; `echo` en 1–3 ms.
+- Junto con `return-user`, en NixOS con 2.54.3: 1222 `OK` y 0 fallos.
+- **Límites:** no hay tope de cargas simultáneas y cada cuerpo se lee entero en memoria.
 
 **CI con GitHub Actions** (24-12-2026, `.github/workflows/ci.yml`, PR #1):
 
@@ -3000,7 +3009,7 @@ La sección 7.16 investiga el catálogo confiable de toolchains. La propuesta di
 
 La primera meta no es implementar todo Tauri. Es demostrar una aplicación React que invoque Java mediante un bridge, cargue assets locales y pueda compilarse a Native Image sin JVM externa. Después se compara con Tauri en memoria total, CPU, arranque, tamaño y estabilidad. Los umbrales de rendimiento, el build system del repositorio, los presupuestos de instalación y varias decisiones de distribución permanecen pendientes; el nombre (Erid) y la licencia (Apache-2.0) están decididos.
 
-**Próximo paso técnico recomendado:** el prototipo vertical en Linux, Native Image y el benchmark frente a Tauri **ya están hechos**. La CI (JVM y Native Image en Ubuntu 24.04) está hecha. Quedan los pasos del README desde cero con Nix, el defecto 5 de la auditoría y la revisión del ADR 0002 el 20-01-2027.
+**Próximo paso técnico recomendado:** el prototipo vertical en Linux, Native Image y el benchmark frente a Tauri **ya están hechos**. La CI (JVM y Native Image en Ubuntu 24.04) está hecha. Quedan los pasos del README desde cero con Nix y la revisión del ADR 0002 el 20-01-2027.
 
 ---
 
@@ -3047,5 +3056,6 @@ La primera meta no es implementar todo Tauri. Es demostrar una aplicación React
 | 24-12-2026 | Se añade a 3.8 la CI con GitHub Actions y sus primeros resultados, y se actualiza el próximo paso de 15. | Sin cambios de decisión |
 | 24-12-2026 | Se añaden a 3.8 la segunda auditoría (`901d6a6`), sus correcciones y la recomendación del hallazgo 11. | Sin cambios de decisión |
 | 24-12-2026 | Se registran en 3.8 los resultados en Ubuntu y CI de `c1ddfed` y el modo de autoprueba `return-user`. | Sin cambios de decisión |
+| 24-12-2026 | Se registra en 3.8 la corrección del defecto 5 (carga de assets fuera del hilo de GTK). | Sin cambios de decisión |
 
 **Regla de mantenimiento:** cada cambio de alcance, decisión aprobada, propuesta relevante o evidencia que modifique el diseño debe registrarse aquí y en la sección correspondiente. Mantener explícita la diferencia entre confirmado, propuesto, por validar y pendiente de decisión.
