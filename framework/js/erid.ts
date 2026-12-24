@@ -20,7 +20,14 @@ const listeners = new Map<string, Set<(data: any) => void>>();
 window.__eridReceive = (kind, a, b, c) => {
   if (kind === "event") {
     const data = JSON.parse(b);
-    listeners.get(a)?.forEach((handler) => handler(data));
+    // Cada manejador por separado: el fallo de uno no deja sin evento a los siguientes.
+    listeners.get(a)?.forEach((handler) => {
+      try {
+        handler(data);
+      } catch (e) {
+        console.error(`manejador de "${a}":`, e);
+      }
+    });
     return;
   }
   const call = pending.get(a);
@@ -41,7 +48,16 @@ export function invoke<T>(command: string, args?: unknown): Promise<T> {
   const id = crypto.randomUUID();
   return new Promise<T>((resolve, reject) => {
     pending.set(id, { resolve, reject });
-    window.__eridPost("invoke", id, command, JSON.stringify(args ?? null));
+    // Si el mensaje no sale, Java nunca responderá: la promesa se rechaza aquí.
+    const failed = (e: unknown) => {
+      pending.delete(id);
+      reject(new EridError("internal", `no se pudo enviar la llamada: ${e}`));
+    };
+    try {
+      window.__eridPost("invoke", id, command, JSON.stringify(args ?? null)).catch(failed);
+    } catch (e) {
+      failed(e);
+    }
   });
 }
 

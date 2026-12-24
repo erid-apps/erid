@@ -21,6 +21,7 @@ export async function selfTest(foreignUrl: string, allowedUrl: string) {
       await firstLoad(foreignUrl, check, failure);
       await contentPolicy(foreignUrl, allowedUrl, check);
       await robustness(check, failure);
+      await sdk(check, failure);
       // Un comando que responde cuando la página que lo pidió ya no existe.
       void invoke("slow");
       sessionStorage.setItem("results", JSON.stringify(results));
@@ -238,6 +239,34 @@ async function robustness(check: Check, failure: (command: string) => Promise<Er
     wait(2000).then(() => new EridError("sin respuesta", "")),
   ]);
   check("llamada sin nombre se rechaza como internal", nameless.code === "internal", nameless.code);
+}
+
+/** El SDK: un fallo al enviar o en un manejador no puede dejar nada colgado ni sin entregar. */
+async function sdk(check: Check, failure: (command: string) => Promise<EridError>) {
+  const received: number[] = [];
+  const offFirst = on<number>("progress", () => {
+    throw new Error("fallo provocado en un manejador");
+  });
+  const offSecond = on<number>("progress", (n) => received.push(n));
+  await invoke("progress");
+  await wait(200);
+  check("un manejador que lanza no bloquea a los demás", received.length === 50, received.length);
+  offFirst();
+  offSecond();
+
+  const post = window.__eridPost;
+  const broken = async (name: string, replacement: typeof post) => {
+    window.__eridPost = replacement;
+    const seen = Promise.race([failure("echo"), wait(2000).then(() => new EridError("sin respuesta", ""))]);
+    window.__eridPost = post;
+    const error = await seen;
+    check(name, error.code === "internal" && error.message.includes("no se pudo enviar"),
+      `${error.code}: ${error.message}`);
+  };
+  await broken("invoke se rechaza si el envío es rechazado", () => Promise.reject("sin puente"));
+  await broken("invoke se rechaza si el envío lanza", () => {
+    throw new Error("sin puente");
+  });
 }
 
 /** Cada intento apunta a un servidor local real, que cuenta las peticiones que recibe. */
