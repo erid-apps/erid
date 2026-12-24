@@ -49,15 +49,15 @@ public final class AvajeBackend implements WebViewBackend {
       view.onNewWindow(url -> System.getLogger("erid").log(
           System.Logger.Level.WARNING, "ventana nueva bloqueada: " + url));
       view.onCloseRequested(() -> window.allowClose(application.onCloseRequested()));
+      var start = origin + (devServer == null ? "/index.html" : "/");
       if (devServer == null) {
         Linux.serve(application.assets(), application.contentSecurity().header(), window);
-        view.navigate(origin + "/index.html");
       } else {
         System.getLogger("erid").log(
             System.Logger.Level.WARNING, "modo desarrollo: la interfaz se carga desde " + origin);
-        view.navigate(origin + "/");
       }
-      WebProcess.watch(view.nativeWindowPointer(), window);
+      view.navigate(start);
+      WebProcess.watch(view.nativeWindowPointer(), window, start);
       var onShutdown = closeBeforeExit(window, loopEnded, finished);
       try {
         view.run();

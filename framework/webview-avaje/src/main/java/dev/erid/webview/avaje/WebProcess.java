@@ -28,12 +28,16 @@ final class WebProcess {
 
   private static AvajeWindow window;
   private static MemorySegment webView;
+  private static String startUri;
 
   private WebProcess() {}
 
-  /** Antes de {@code run()}. {@code gtkWindow} es la ventana nativa. */
-  static void watch(MemorySegment gtkWindow, AvajeWindow target) {
+  /**
+   * Antes de {@code run()}. {@code gtkWindow} es la ventana nativa y {@code start} la página inicial.
+   */
+  static void watch(MemorySegment gtkWindow, AvajeWindow target, String start) {
     window = target;
+    startUri = start;
     try {
       // findStatic con argumentos constantes en cada sitio: así Native Image registra el método.
       connect(gtkWindow, "notify::child", MethodHandles.lookup().findStatic(WebProcess.class,
@@ -92,8 +96,18 @@ final class WebProcess {
     }
     try {
       var webkit = SymbolLookup.libraryLookup("libwebkitgtk-6.0.so.4", Arena.global());
-      function(webkit, "webkit_web_view_reload", FunctionDescriptor.ofVoid(ADDRESS))
-          .invokeExact(webView);
+      var uri = (MemorySegment) function(webkit, "webkit_web_view_get_uri",
+          FunctionDescriptor.of(ADDRESS, ADDRESS)).invokeExact(webView);
+      if (uri.address() == 0 || uri.reinterpret(Long.MAX_VALUE).getString(0).isEmpty()) {
+        // Cayó antes de terminar la primera carga: no hay nada que recargar.
+        try (var arena = Arena.ofConfined()) {
+          function(webkit, "webkit_web_view_load_uri", FunctionDescriptor.ofVoid(ADDRESS, ADDRESS))
+              .invokeExact(webView, arena.allocateFrom(startUri));
+        }
+      } else {
+        function(webkit, "webkit_web_view_reload", FunctionDescriptor.ofVoid(ADDRESS))
+            .invokeExact(webView);
+      }
     } catch (Throwable e) {
       System.err.println("erid: no se pudo recargar, se cierra la ventana: " + e);
       window.close();

@@ -135,6 +135,23 @@ crash JVM "$cache/fw-jvm-crash.log" java --enable-native-access=ALL-UNNAMED -cp 
 if [ $native = 1 ]; then
   crash "Native Image" "$cache/fw-native-crash.log" webview-demo/target/erid-demo
 fi
+# El proceso web muere antes de que termine de cargar la primera página.
+early_crash() { # $1 = escenario, $2 = etiqueta, $3 = registro; el resto, la orden
+  scenario=$1 label=$2 log=$3
+  shift 3
+  ERID_SCENARIO=$scenario timeout 60 "$@" > "$log" 2>&1
+  code=$?
+  if [ $code -eq 0 ] && grep -q '^OK    caída antes' "$log" && ! grep -q 'CRITICAL' "$log"; then
+    echo "OK    $label: caída antes de la primera página ($scenario), se vuelve a cargar"
+  else
+    echo "FALLO $label: $scenario, código $code"; grep -E '^(OK|FALLO)|erid:|CRITICAL' "$log"; status=1
+  fi
+}
+early_crash early-crash JVM "$cache/fw-jvm-early.log" java --enable-native-access=ALL-UNNAMED -cp "$cp" dev.erid.demo.Main
+early_crash early-crash-dev JVM "$cache/fw-jvm-early-dev.log" java --enable-native-access=ALL-UNNAMED -cp "$cp" dev.erid.demo.Main
+if [ $native = 1 ]; then
+  early_crash early-crash "Native Image" "$cache/fw-native-early.log" webview-demo/target/erid-demo
+fi
 # Modo desarrollo: Vite en un puerto propio; si está ocupado, la prueba falla en vez de usar otro.
 port=5179
 dev="$(pwd)/webview-demo/frontend/dev-test"

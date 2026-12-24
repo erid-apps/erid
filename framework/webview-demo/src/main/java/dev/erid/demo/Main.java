@@ -34,7 +34,8 @@ import java.util.concurrent.atomic.AtomicInteger;
  * tiempo. "watch" deja solo un comando en bucle que termina al ver {@code isClosed()}.
  * ERID_EXIT_FROM ("ready", "close" o "command"), sin autoprueba, llama a System.exit desde
  * onReady, onCloseRequested o un comando para medir cuánto tarda en salir. ERID_SCENARIO
- * ("sigterm" o "crash"), también sin autoprueba, prepara lo que run-tests.sh comprueba desde fuera. Con ERID_DEV_SERVER carga la interfaz desde Vite;
+ * ("sigterm", "crash", "early-crash" o "early-crash-dev"), también sin autoprueba, prepara lo que
+ * run-tests.sh comprueba desde fuera. Con ERID_DEV_SERVER carga la interfaz desde Vite;
  * la autoprueba de ese modo es "dev".
  */
 public final class Main {
@@ -61,6 +62,8 @@ public final class Main {
   // Escenario "crash": páginas cargadas y procesos web matados.
   private static final AtomicInteger pages = new AtomicInteger();
   private static final AtomicInteger killed = new AtomicInteger();
+  // Escenarios "early-crash": veces que se pidió la página inicial.
+  private static final AtomicInteger indexLoads = new AtomicInteger();
 
   private Main() {}
 
@@ -87,7 +90,7 @@ public final class Main {
 
     var application = Application.builder("dev.erid.demo")
         .window(new WindowConfig("Erid · demo", 720, 520, true, selfTest))
-        .assets(classpath("/web"))
+        .assets("early-crash".equals(scenario) ? slowStart(classpath("/web")) : classpath("/web"))
         .contentSecurity(policy)
         .command("config", _ -> config)
         // framework/measure.py cronometra hasta esta línea.
@@ -227,6 +230,9 @@ public final class Main {
           window.emit("welcome", "{\"desde\":\"onReady\"}");
           if ("crash".equals(scenario)) {
             crash(window, pages.incrementAndGet());
+          } else if (scenario != null && scenario.startsWith("early-crash")) {
+            pages.incrementAndGet();
+            window.close();
           }
           if (selfTest && watchdog.getAndIncrement() == 0) {
             closeAfterTimeout(window);
@@ -245,9 +251,17 @@ public final class Main {
         });
     if (devServer != null) {
       application.devServer(URI.create(devServer));
+    } else if ("early-crash-dev".equals(scenario)) {
+      application.devServer(URI.create(slowDevServer()));
     }
     Erid.run(application.build());
 
+    if (scenario != null && scenario.startsWith("early-crash")) {
+      boolean ok = indexLoads.get() == 2 && killed.get() == 1 && pages.get() == 1;
+      System.exit(check("caída antes de la primera página: se vuelve a pedir y carga", ok,
+          indexLoads.get() + " peticiones, " + killed.get() + " caídas, " + pages.get() + " cargas")
+          ? 0 : 1);
+    }
     if ("crash".equals(scenario)) {
       // Se cargó, se recargó una vez y la segunda caída cerró la ventana.
       boolean ok = !timedOut && pages.get() == 2 && killed.get() == 2;
@@ -326,12 +340,71 @@ public final class Main {
       } catch (InterruptedException e) {
         return;
       }
-      var processes = ProcessHandle.current().descendants().filter(Main::isWebProcess).toList();
-      if (!processes.isEmpty()) {
-        killed.incrementAndGet();
-        processes.forEach(ProcessHandle::destroyForcibly);
+      killWebProcess();
+    });
+  }
+
+  private static void killWebProcess() {
+    var processes = ProcessHandle.current().descendants().filter(Main::isWebProcess).toList();
+    if (!processes.isEmpty()) {
+      killed.incrementAndGet();
+      processes.forEach(ProcessHandle::destroyForcibly);
+    }
+  }
+
+  /** La página inicial tarda 2 s; la primera vez el proceso web muere a los 0,7 s. */
+  private static void startPage() {
+    if (indexLoads.incrementAndGet() == 1) {
+      Thread.ofVirtual().start(() -> {
+        pause(700);
+        killWebProcess();
+        // Sin página no hay Window con que cerrar: si no vuelve a cargar, se sale.
+        pause(15_000);
+        System.out.println("FALLO la página no llegó a cargar: " + indexLoads.get() + " peticiones");
+        System.exit(1);
+      });
+    }
+    pause(2_000);
+  }
+
+  private static void pause(long millis) {
+    try {
+      Thread.sleep(millis);
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+    }
+  }
+
+  private static AssetLoader slowStart(AssetLoader assets) {
+    return path -> {
+      if (path.equals("/index.html")) {
+        startPage();
+      }
+      return assets.load(path);
+    };
+  }
+
+  /** Hace de servidor de Vite con la misma demora; la página solo avisa de que cargó. */
+  private static String slowDevServer() throws IOException {
+    var server = HttpServer.create(
+        new InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0), 0);
+    server.setExecutor(task -> Thread.ofVirtual().start(task));
+    server.createContext("/", exchange -> {
+      if (!exchange.getRequestURI().getPath().equals("/")) {
+        exchange.sendResponseHeaders(404, -1);
+        exchange.close();
+        return;
+      }
+      startPage();
+      var body = "<script>window.__eridPost('hello');window.__eridPost('ready')</script>".getBytes();
+      exchange.getResponseHeaders().add("Content-Type", "text/html");
+      exchange.sendResponseHeaders(200, body.length);
+      try (var out = exchange.getResponseBody()) {
+        out.write(body);
       }
     });
+    server.start();
+    return origin(server);
   }
 
   private static boolean isWebProcess(ProcessHandle process) {

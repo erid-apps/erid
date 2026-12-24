@@ -340,7 +340,7 @@ Erid no interrumpe hilos, para no cortar un guardado a medias.
 La página vive en `WebKitWebProcess`. Si ese proceso termina (fallo o falta de memoria), el adaptador lo detecta con la señal `web-process-terminated`, sin API nueva:
 
 1. Escribe el motivo en `stderr`.
-2. La primera vez **recarga la página**. Los eventos se guardan hasta que la página nueva llama a `ready()`, y `onReady` se invoca otra vez.
+2. La primera vez **recarga la página** (si cayó antes de terminar la primera carga, navega a la página inicial). Los eventos se guardan hasta que la página nueva llama a `ready()`, y `onReady` se invoca otra vez.
 3. Si vuelve a caer antes de **30 s** desde la última recarga, **cierra la ventana** como `close()`, sin consultar `onCloseRequested`. `Erid.run` retorna con normalidad: la aplicación no puede distinguirlo de un cierre por `close()`.
 
 Con la ventana ya cerrándose no hace nada. Las cargas de assets en curso se responden o se descartan como siempre.
