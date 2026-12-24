@@ -366,13 +366,12 @@ Implementa el diseño aprobado en [`docs/design/webview-api.md`](docs/design/web
 - Al cerrar se espera hasta 5 s a los comandos en curso; `Window.isClosed()` les avisa. No se interrumpen hilos. `System.exit` desde `onReady`, `onCloseRequested` o un comando tarda ~5 s.
 - `AssetLoader` corre en un hilo virtual por petición y debe ser seguro entre hilos. No hay tope de cargas y cada cuerpo se lee entero en memoria.
 - Si cae el proceso web, la página se recarga una vez; a la segunda en 30 s la ventana se cierra. El estado no guardado de la página se pierde.
-- Pruebas: `framework/run-tests.sh` (ventana y unitarias) y `mvn test` (solo unitarias). En NixOS con 2.54.3: 1230 `OK` y 0 fallos. Última CI, sobre `7f58add` (2.52.6): JVM 684 y Native Image 1222, sin fallos.
+- Pruebas: `framework/run-tests.sh` (ventana y unitarias) y `mvn test` (solo unitarias). En NixOS con 2.54.3: 1230 `OK` y 0 fallos. En Ubuntu 24.04 con 2.52.6, sobre `1770fb9`: JVM 690 y Native Image 1230, sin fallos (runs `51664979068` y `51664976671`). El job nativo tardó 12 min 15 s, frente a unos 7: vigilarlo en la próxima ejecución.
 
 **Auditorías** (hallazgos, correcciones y mediciones de cada una): [`4608ca8`](docs/audits/audit-4608ca8.md), [`901d6a6`](docs/audits/audit-901d6a6.md) y [`c1ddfed`](docs/audits/audit-c1ddfed.md). Recomendación vigente (hallazgo 11): antes de fusionar cambios en FFM o en la metadata de GraalVM, lanzar `workflow_dispatch`, porque el job `native` no corre en los PR.
 
 **Pendiente:**
 
-- Validar `fix/audit-c1ddfed` en Ubuntu y en la CI.
 - Resolver la salida del proceso dentro del adaptador.
 - Comprobar en 2.52.6 que `return-user` falla sin `System.exit(0)`.
 - Probar los pasos del README desde cero con Nix.

@@ -47,4 +47,16 @@ En NixOS con WebKitGTK 2.54.3, sin red:
 - Salida con `System.exit`: 5,10–5,19 s. Con `SIGTERM` y un comando de 20 s: 143 a los 5,17–5,18 s, con aviso.
 - Caída del proceso web en JVM y nativo: recarga, cierre a la segunda, sin `CRITICAL` con dos assets en vuelo.
 
-**Sin probar:** Ubuntu 24.04 y la CI; caída del proceso web con la ventana ya cerrándose o en modo desarrollo; la recarga pasados 30 s con un proceso real (la política está en las unitarias).
+En Ubuntu 24.04 con WebKitGTK 2.52.6, sobre `1770fb9` (PR #5), sin fallos:
+
+| Ejecución | JVM | Native Image |
+|---|---|---|
+| PR (run `51664979068`) | 690 `OK`, 107 unitarias, 3 min 57 s | omitido en los PR |
+| `workflow_dispatch` (run `51664976671`) | 690 `OK`, 3 min 38 s | 1230 `OK`, 12 min 15 s |
+
+- Caída del proceso web en JVM y nativo: recarga, cierre a la segunda y sin `CRITICAL` con assets en vuelo.
+- `SIGTERM` con un comando largo: 143 a los 5,03 s, con aviso. `System.exit`: 5,02–5,04 s. `echo`: 1–3 ms.
+- **A vigilar:** el job nativo tardó 12 min 15 s (antes unos 7). Hubo pausas de `apt` de 103 y 34 s y la compilación nativa tardó 73 s en vez de 49 s; no explica toda la diferencia.
+- Esas ejecuciones no probaron `mvn test`: `run-tests.sh` omite la fase `test`. Después se añadió un paso al job `jvm`.
+
+**Sin probar:** caída del proceso web con la ventana ya cerrándose o en modo desarrollo; la recarga pasados 30 s con un proceso real (la política está en las unitarias).
