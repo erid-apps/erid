@@ -357,60 +357,27 @@ Implementa el diseño aprobado en [`docs/design/webview-api.md`](docs/design/web
 
 **Hallazgos:**
 
-- Sin la CSP, el intento de cargar el vídeo de prueba rompió el proceso web de WebKit y la ventana dejó de responder. Al devShell le faltan `appsink` y `autoaudiosink` de GStreamer; que esa sea la causa no está confirmado, ni se probó con un vídeo válido. **Erid aún no detecta la caída del proceso web.**
+- Sin la CSP, el intento de cargar el vídeo de prueba rompió el proceso web de WebKit y la ventana dejó de responder. Al devShell le faltan `appsink` y `autoaudiosink` de GStreamer; que esa sea la causa no está confirmado, ni se probó con un vídeo válido. Entonces Erid no detectaba la caída del proceso web; ahora sí (ver «Estado vigente»).
 - CSP no admite `[::1]` como origen: hay que ajustarlo en el diseño del modo desarrollo.
 
-**Auditoría de `4608ca8`** (24-12-2026, hecha en Ubuntu 24.04 + WebKitGTK 2.52.6 + Xvfb; correcciones en `fix/audit-4608ca8`, probadas en NixOS + WebKitGTK 2.54.3):
+**Estado vigente del framework** (24-12-2026):
 
-| Defecto | Corrección |
-|---|---|
-| 1. `SIGABRT` al salir sin `System.exit` | Mitigación provisional (ver abajo) |
-| 2. El cierre no esperaba a los comandos en curso | Se esperan hasta 5 s; si vence el plazo, se registra un aviso |
-| 3. Peticiones `erid://` sin respuesta (Error, `\|`, `%`, ruta muy larga, `contentType` nulo) | Cualquier fallo responde 500; la ruta se extrae sin `java.net.URI` y se valida con un bucle. Las rutas con `\|` o `%` dan 404; sin `contentType`, `application/octet-stream` |
-| 4. `setTitle(null)` terminaba el proceso | Lanza en quien llama; las tareas del hilo de la interfaz no propagan excepciones |
-| 5. `AssetLoader` corre en el hilo de la interfaz | Solo documentado entonces; corregido después (ver abajo) |
-| 6. Trazas de Java visibles desde JavaScript | El binding no lanza; `CommandException` exige un código |
-| 7. `invoke` colgado y manejadores sin aislar en el SDK | La promesa se rechaza; cada manejador va aparte |
+- La aplicación debe llamar a `System.exit(0)` tras `Erid.run`, cierre quien cierre la ventana (**decisión aprobada**). Sin ello el proceso puede abortar o colgarse al salir; la mitigación es frágil ([detalle](docs/design/webview-api.md#salida-del-proceso-provisional)).
+- Al cerrar se espera hasta 5 s a los comandos en curso; `Window.isClosed()` les avisa. No se interrumpen hilos. `System.exit` desde `onReady`, `onCloseRequested` o un comando tarda ~5 s.
+- `AssetLoader` corre en un hilo virtual por petición y debe ser seguro entre hilos. No hay tope de cargas y cada cuerpo se lee entero en memoria.
+- Si cae el proceso web, la página se recarga una vez; a la segunda en 30 s la ventana se cierra. El estado no guardado de la página se pierde.
+- Pruebas: `framework/run-tests.sh` (ventana y unitarias) y `mvn test` (solo unitarias). En NixOS con 2.54.3: 1230 `OK` y 0 fallos. Última CI, sobre `7f58add` (2.52.6): JVM 684 y Native Image 1222, sin fallos.
 
-- **Defecto 1:** el aborto depende, según lo observado, de la versión de WebKitGTK. `WebKit::WebsiteDataStore` se destruye desde los manejadores de `exit`. La aplicación llama a `System.exit(0)` tras `Erid.run`; queda en la aplicación y no en el adaptador (**decisión aprobada**).
-  - WebKitGTK 2.54.3 (NixOS), sin `System.exit(0)`: cerrando con `close()`, 8 de 8 abortos en JVM; con cierre por el usuario, 0 de 8 en JVM; en Native Image, 0 de 8 en cada caso.
-  - WebKitGTK 2.52.6 (Ubuntu 24.04, segunda auditoría), sin `System.exit(0)`: **también falla al cerrar el usuario** (10 abortos y 2 cuelgues en 12 intentos). En total, 0 de 24 salidas limpias sin la llamada y 24 de 24 con ella.
-- **La mitigación es frágil:** atender al bucle de GTK después de cerrar hace que aborte incluso con `System.exit`. El adaptador solo vacía la cola hacia el compositor mientras espera.
-- `framework/run-tests.sh`: 747 líneas `OK`, 0 fallos.
-- Quedaban sin probar `System.exit` dentro de un comando, `SIGTERM` con un comando en curso y la repetición de la auditoría en Ubuntu (ver la segunda auditoría).
+**Auditorías** (hallazgos, correcciones y mediciones de cada una): [`4608ca8`](docs/audits/audit-4608ca8.md), [`901d6a6`](docs/audits/audit-901d6a6.md) y [`c1ddfed`](docs/audits/audit-c1ddfed.md). Recomendación vigente (hallazgo 11): antes de fusionar cambios en FFM o en la metadata de GraalVM, lanzar `workflow_dispatch`, porque el job `native` no corre en los PR.
 
-**Segunda auditoría, sobre `901d6a6`** (24-12-2026). Según la auditoría, 5 de los 7 defectos originales quedaron corregidos, el 1 está mitigado y no hay defectos altos nuevos; el 5 sigue como límite documentado. Correcciones en `fix/audit-901d6a6`:
+**Pendiente:**
 
-| Hallazgo | Resultado en `fix/audit-901d6a6` |
-|---|---|
-| 8. La documentación limitaba el aborto al salir a `close()` | Corregida: con 2.52.6 también falla al cerrar el usuario (ver defecto 1) |
-| 9. `System.exit` desde `onReady` u `onCloseRequested` tardaba ~10 s | ~5 s. Medido antes (10,1 s) y después (5,1 s) en JVM y nativo; desde un comando, 5,2 s |
-| 10. Un comando sin fin retrasaba siempre el cierre | `Window.isClosed()`, `true` desde que comienza el cierre; no se interrumpen hilos |
-| Sin pruebas unitarias sin ventana | 103 comprobaciones de `Json`, `ContentSecurity`, `AppId` y rutas de `erid://`, sin dependencias nuevas; `run-tests.sh --unit` |
-
-- De los hallazgos 8 a 10, uno es de severidad media y dos bajas.
-- **Hallazgo 11, recomendación:** el job `native` no corre en los PR (~5 min); conviene lanzar `workflow_dispatch` antes de fusionar cambios en FFM o en la metadata de GraalVM.
-- `framework/run-tests.sh` en NixOS con WebKitGTK 2.54.3: 1032 líneas `OK` y 0 fallos (`sh` y `dash`); con `--jvm`, 589 y 0.
-- En Ubuntu 24.04 con WebKitGTK 2.52.6, sobre `c1ddfed`, sin fallos en ningún job:
-
-| Ejecución | JVM | Native Image |
-|---|---|---|
-| PR #2 (run `51635644239`) | 589 `OK`, 103 unitarias, 2 min 58 s | omitido en los PR |
-| `workflow_dispatch` (run `51635641264`) | 589 `OK`, 3 min 18 s | 1032 `OK`, 6 min 0 s |
-| CI de `main` (run `51638116185`) | 589 `OK`, 2 min 39 s | 1032 `OK`, 6 min 20 s |
-
-- En las dos primeras ejecuciones, con 2.52.6, la salida con `System.exit` desde `onReady`, `onCloseRequested` y un comando tardó entre 5,01 y 5,04 s (JVM y nativo), e `isClosed()` terminó el comando en bucle en 17–19 ms.
-- El modo `return-user`, añadido después, comprueba que tras el cierre por el usuario y con `System.exit(0)` el proceso sale limpio; `return` sigue cubriendo `close()`. En NixOS con 2.54.3: 1180 `OK` y 0 fallos (`sh` y `dash`).
-- **Sin probar:** `SIGTERM` con un comando en curso; que `return-user` falle si se quita `System.exit(0)` (con 2.54.3 el cierre por el usuario no aborta y el control requiere 2.52.6).
-
-**Defecto 5, corregido** (24-12-2026, `feat/async-asset-loader`, PR #4):
-
-- `AssetLoader` y `Asset.Body` corren en un hilo virtual por petición. El adaptador guarda su propia referencia al `WebKitURISchemeRequest` (`g_object_ref`), vuelve al hilo de GTK para responder y la suelta (`g_object_unref`). Con la ventana cerrándose, descarta la respuesta.
-- **Cambia el contrato:** `AssetLoader` se llama en paralelo y debe ser seguro entre hilos. Erid no interrumpe las cargas ni las espera al cerrar.
-- `echo` con un asset de 1 s cargando, en NixOS: 902–904 ms antes, 1–3 ms después (JVM y nativo).
-- En Ubuntu 24.04 con 2.52.6, sobre `900402b` (antes de rebasar): JVM 607 `OK`; Native Image 1068 `OK`; `echo` en 1–3 ms.
-- Junto con `return-user`, en NixOS con 2.54.3: 1222 `OK` y 0 fallos.
-- **Límites:** no hay tope de cargas simultáneas y cada cuerpo se lee entero en memoria.
+- Validar `fix/audit-c1ddfed` en Ubuntu y en la CI.
+- Resolver la salida del proceso dentro del adaptador.
+- Comprobar en 2.52.6 que `return-user` falla sin `System.exit(0)`.
+- Probar los pasos del README desde cero con Nix.
+- Repetir la medición de `framework/results.json` y fijar el umbral de PSS.
+- Revisar el ADR 0002 el 20-01-2027.
 
 **CI con GitHub Actions** (24-12-2026, `.github/workflows/ci.yml`, PR #1):
 
@@ -435,7 +402,6 @@ Implementa el diseño aprobado en [`docs/design/webview-api.md`](docs/design/web
 **Límites actuales:**
 
 - Un evento emitido durante una recarga, antes de que cargue la página nueva, puede perderse.
-- La prueba de `SIGTERM` no está en `run-tests.sh`.
 - Los assets se cargan enteros en memoria.
 
 ### Distribución
@@ -3009,7 +2975,7 @@ La sección 7.16 investiga el catálogo confiable de toolchains. La propuesta di
 
 La primera meta no es implementar todo Tauri. Es demostrar una aplicación React que invoque Java mediante un bridge, cargue assets locales y pueda compilarse a Native Image sin JVM externa. Después se compara con Tauri en memoria total, CPU, arranque, tamaño y estabilidad. Los umbrales de rendimiento, el build system del repositorio, los presupuestos de instalación y varias decisiones de distribución permanecen pendientes; el nombre (Erid) y la licencia (Apache-2.0) están decididos.
 
-**Próximo paso técnico recomendado:** el prototipo vertical en Linux, Native Image y el benchmark frente a Tauri **ya están hechos**. La CI (JVM y Native Image en Ubuntu 24.04) está hecha. Quedan los pasos del README desde cero con Nix y la revisión del ADR 0002 el 20-01-2027.
+**Próximo paso técnico recomendado:** el prototipo vertical en Linux, Native Image y el benchmark frente a Tauri **ya están hechos**. La CI (JVM y Native Image en Ubuntu 24.04) está hecha. Los pendientes del framework están en 3.8.
 
 ---
 
@@ -3057,5 +3023,6 @@ La primera meta no es implementar todo Tauri. Es demostrar una aplicación React
 | 24-12-2026 | Se añaden a 3.8 la segunda auditoría (`901d6a6`), sus correcciones y la recomendación del hallazgo 11. | Sin cambios de decisión |
 | 24-12-2026 | Se registran en 3.8 los resultados en Ubuntu y CI de `c1ddfed` y el modo de autoprueba `return-user`. | Sin cambios de decisión |
 | 24-12-2026 | Se registra en 3.8 la corrección del defecto 5 (carga de assets fuera del hilo de GTK). | Sin cambios de decisión |
+| 24-12-2026 | El histórico de las tres auditorías pasa de 3.8 a `docs/audits/`; 3.8 queda con el estado vigente y los pendientes. Se registran las correcciones de la tercera (`c1ddfed`). | Sin cambios de decisión |
 
 **Regla de mantenimiento:** cada cambio de alcance, decisión aprobada, propuesta relevante o evidencia que modifique el diseño debe registrarse aquí y en la sección correspondiente. Mantener explícita la diferencia entre confirmado, propuesto, por validar y pendiente de decisión.

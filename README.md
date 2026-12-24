@@ -19,7 +19,7 @@ La API todavía puede cambiar.
 | Carpeta | Contenido |
 |---|---|
 | `framework/` | El framework: `webview-api`, `webview-avaje`, el SDK de JavaScript (`js/`) y la aplicación de ejemplo (`webview-demo`) |
-| `docs/` | Decisiones (`adr/`) y diseños (`design/`) |
+| `docs/` | Decisiones (`adr/`), diseños (`design/`) y auditorías (`audits/`) |
 | `vertical-slice/` | Primer prototipo y entorno de Nix que usa el framework |
 | `prototypes/` | Pruebas de concepto archivadas |
 | `PROJECT_TRUTH.md` | Investigación, evidencia y estado del proyecto |
