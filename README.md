@@ -76,6 +76,12 @@ En otra, la demo en la JVM apuntando a ese servidor:
 
 Compila y ejecuta la autoprueba en JVM, en Native Image y en modo desarrollo. Abre y cierra ventanas varias veces, usa el puerto 5179 y termina con código 0 si todo pasa. Funciona **sin red**, así que requiere haber hecho antes la preparación.
 
+Las pruebas sin ventana (no necesitan pantalla ni WebKit) se pueden correr solas:
+
+```sh
+./vertical-slice/env.sh framework/run-tests.sh --unit
+```
+
 ## Licencia
 
 [Apache License 2.0](LICENSE).

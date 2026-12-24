@@ -1,14 +1,16 @@
 #!/bin/sh
 # Compila y ejecuta la autoprueba en JVM y en Native Image. Uso, desde la raíz del repositorio:
-#   ./vertical-slice/env.sh framework/run-tests.sh [--jvm]
-# --jvm omite Native Image. Por defecto Maven y pnpm trabajan sin red; con ERID_ONLINE=1 (la CI)
+#   ./vertical-slice/env.sh framework/run-tests.sh [--jvm | --unit]
+# --jvm omite Native Image. --unit solo compila y corre las pruebas sin ventana (no necesita pantalla). Por defecto Maven y pnpm trabajan sin red; con ERID_ONLINE=1 (la CI)
 # pueden descargar lo que falte.
 set -u
 native=1
+unit_only=0
 for arg in "$@"; do
   case "$arg" in
     --jvm) native=0 ;;
-    *) echo "uso: run-tests.sh [--jvm]" >&2; exit 2 ;;
+    --unit) native=0 unit_only=1 ;;
+    *) echo "uso: run-tests.sh [--jvm | --unit]" >&2; exit 2 ;;
   esac
 done
 pnpm_offline=--offline
@@ -23,8 +25,10 @@ mkdir -p "$cache"
 export XDG_DATA_HOME="$cache/data-framework"
 # dev-test: lo que dejó una ejecución anterior entraría en la compilación del frontend.
 rm -rf "$XDG_DATA_HOME" */target webview-demo/frontend/dev-test
-(cd webview-demo/frontend && pnpm install $pnpm_offline --frozen-lockfile && pnpm build) > "$cache/fw-front.log" 2>&1 \
-  || { tail -20 "$cache/fw-front.log"; exit 1; }
+if [ $unit_only = 0 ]; then
+  (cd webview-demo/frontend && pnpm install $pnpm_offline --frozen-lockfile && pnpm build) > "$cache/fw-front.log" 2>&1 \
+    || { tail -20 "$cache/fw-front.log"; exit 1; }
+fi
 mvn -B -ntp $mvn_offline $profile -Dmaven.repo.local="$m2" package > "$cache/fw-build.log" 2>&1 \
   || { grep -E "ERROR|^Error" "$cache/fw-build.log" | head -20; exit 1; }
 grep -E "Finished generating" "$cache/fw-build.log"
@@ -32,6 +36,11 @@ cp="webview-demo/target/webview-demo-0.1.0-SNAPSHOT.jar:webview-api/target/webvi
 cp="$cp:webview-avaje/target/webview-avaje-0.1.0-SNAPSHOT.jar"
 cp="$cp:$m2/io/avaje/webview/avaje-webview/1.0-RC1/avaje-webview-1.0-RC1.jar:$m2/org/jspecify/jspecify/1.0.1/jspecify-1.0.1.jar"
 status=0
+echo "--- Pruebas unitarias (sin ventana)"
+java -cp "webview-api/target/test-classes:webview-api/target/classes" dev.erid.webview.ApiUnitChecks || status=1
+java -cp "webview-avaje/target/test-classes:webview-avaje/target/classes:webview-api/target/classes:$m2/io/avaje/webview/avaje-webview/1.0-RC1/avaje-webview-1.0-RC1.jar" \
+  dev.erid.webview.avaje.AvajeUnitChecks || status=1
+if [ $unit_only = 1 ]; then exit $status; fi
 # Un proceso que aborta al salir puede haber impreso todo en orden: el código también cuenta.
 ran() {
   if [ "$1" -ne 0 ]; then echo "FALLO código de salida $1"; status=1

@@ -113,7 +113,7 @@ final class Linux {
     try {
       var uri = ((MemorySegment) GET_URI.invokeExact(request))
           .reinterpret(Long.MAX_VALUE).getString(0);
-      var path = path(uri);
+      var path = AssetRules.path(uri);
       var asset = path == null ? null : assets.load(path).orElse(null);
       if (asset == null) {
         respond(request, 404, "text/plain", new byte[0]);
@@ -123,8 +123,7 @@ final class Linux {
       try (var in = asset.body().open()) {
         body = in.readAllBytes();
       }
-      var type = asset.contentType();
-      respond(request, 200, type == null ? "application/octet-stream" : type, body);
+      respond(request, 200, AssetRules.contentType(asset), body);
     } catch (Throwable e) {
       System.getLogger("erid").log(System.Logger.Level.ERROR, "no se pudo servir un asset", e);
       try {
@@ -133,40 +132,6 @@ final class Linux {
         System.getLogger("erid").log(System.Logger.Level.ERROR, "tampoco se pudo responder", again);
       }
     }
-  }
-
-  /**
-   * La ruta que verá la aplicación, o null si no es válida: sin "..", escapes ni directorios. No usa
-   * {@code java.net.URI}, que rechaza caracteres que WebKit sí deja pasar (por ejemplo "|").
-   */
-  private static String path(String uri) {
-    if (!uri.startsWith(ORIGIN + "/")) {
-      return null;
-    }
-    int end = ORIGIN.length();
-    while (end < uri.length() && uri.charAt(end) != '?' && uri.charAt(end) != '#') {
-      end++;
-    }
-    var path = uri.substring(ORIGIN.length(), end);
-    // Con un bucle: una expresión regular desborda la pila en rutas muy largas.
-    boolean segmentStart = false;
-    for (int i = 0; i < path.length(); i++) {
-      char c = path.charAt(i);
-      if (c == '/') {
-        if (segmentStart) {
-          return null;
-        }
-        segmentStart = true;
-        continue;
-      }
-      boolean allowed = c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9'
-          || c == '_' || c == '-' || c == '.' && !segmentStart;
-      if (!allowed) {
-        return null;
-      }
-      segmentStart = false;
-    }
-    return segmentStart ? null : path;
   }
 
   private static void respond(MemorySegment request, int status, String type, byte[] body)
