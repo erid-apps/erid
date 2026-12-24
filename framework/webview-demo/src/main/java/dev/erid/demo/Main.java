@@ -30,7 +30,8 @@ import java.util.concurrent.atomic.AtomicInteger;
  * además se abre un servidor local que hace de "página ajena" y cuenta las visitas. El valor decide
  * cómo termina: "user" (cierre permitido), "program" ({@code close()} con veto activo), "error"
  * (la comprobación de cierre lanza una excepción) o "return" (como "program", pero saliendo por el
- * mismo camino que una aplicación normal). Con ERID_DEV_SERVER carga la interfaz desde Vite;
+ * mismo camino que una aplicación normal). "stuck" deja al cerrar un comando que no termina a
+ * tiempo. Con ERID_DEV_SERVER carga la interfaz desde Vite;
  * la autoprueba de ese modo es "dev".
  */
 public final class Main {
@@ -48,6 +49,8 @@ public final class Main {
   private static volatile String closePolicy = "veto";
   private static volatile String titleSeen = "";
   private static volatile boolean timedOut;
+  private static volatile boolean lingered;
+  private static volatile long reportedAt;
   private static final AtomicBoolean failNextOnReady = new AtomicBoolean();
 
   private Main() {}
@@ -104,10 +107,11 @@ public final class Main {
           return "\"fin\"";
         })
         .command("report", call -> {
+          reportedAt = System.nanoTime();
           var report = call.argsJson();
           passed = !report.contains("FALLO");
           System.out.println(report.substring(1, report.length() - 1).replace("\\n", "\n"));
-          if (ending.equals("program") || ending.equals("return") || ending.equals("dev")) {
+          if (!ending.equals("user") && !ending.equals("error")) {
             call.window().close();
           } else {
             closePolicy = ending.equals("error") ? "throw" : "allow";
@@ -127,6 +131,14 @@ public final class Main {
             case "\"repair\"" -> edit(directory.resolve("Probe.tsx"), broken, "");
             default -> throw new CommandException("unknown_step", call.argsJson());
           }
+          return null;
+        })
+        // Sigue en marcha cuando la ventana ya se ha cerrado.
+        .command("linger", call -> {
+          Thread.sleep(ending.equals("stuck") ? 30_000 : 1_500);
+          call.window().setTitle("tarde");
+          call.window().emit("late", "null");
+          lingered = true;
           return null;
         })
         .command("nullTitle", call -> {
@@ -198,13 +210,23 @@ public final class Main {
       // Con "program" close() no consulta: queda la única consulta del cierre vetado.
       int expectedChecks = switch (ending) {
         case "dev" -> 0;
-        case "program", "return" -> 1;
+        case "program", "return", "stuck" -> 1;
         default -> 2;
       };
       boolean closedWell = !timedOut && closeChecks.get() == expectedChecks;
       System.out.println((closedWell ? "OK    " : "FALLO ") + "cierre '" + ending + "' -> "
           + closeChecks.get() + " consultas");
-      boolean success = passed && policyApiPassed && closedWell && foreignHits.get() == 0;
+      boolean waited = true;
+      if (!ending.equals("dev")) {
+        long millis = (System.nanoTime() - reportedAt) / 1_000_000;
+        boolean stuck = ending.equals("stuck");
+        waited = stuck ? !lingered && millis >= 4_900 && millis < 9_000 : lingered;
+        System.out.println((waited ? "OK    " : "FALLO ")
+            + (stuck ? "el cierre no espera más de 5 s" : "el cierre espera al comando en curso")
+            + " -> " + millis + " ms");
+      }
+      boolean success =
+          passed && policyApiPassed && closedWell && waited && foreignHits.get() == 0;
       if (!success || !ending.equals("return")) {
         System.exit(success ? 0 : 1);
       }

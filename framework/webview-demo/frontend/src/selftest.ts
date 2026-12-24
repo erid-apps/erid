@@ -32,6 +32,7 @@ export async function selfTest(foreignUrl: string, allowedUrl: string) {
     results.push(`FALLO excepción -> ${e}`);
   }
   sessionStorage.removeItem("results");
+  void invoke("linger"); // sigue en curso al cerrar: Java comprueba que se le espera
   await invoke("report", results.join("\n").replace(/["\\]/g, "'"));
   ready(); // en los modos "user" y "error", onReady pide aquí el cierre
 }

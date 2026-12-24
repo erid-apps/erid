@@ -3,7 +3,9 @@ package dev.erid.webview.avaje;
 import dev.erid.webview.Application;
 import dev.erid.webview.Command;
 import dev.erid.webview.CommandException;
+import java.time.Duration;
 import java.util.Objects;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Único binding. Avaje lo ejecuta en el hilo de la interfaz, así que responde al momento y cada
@@ -16,6 +18,7 @@ final class Bridge {
 
   private final Application application;
   private final AvajeWindow window;
+  private final AtomicInteger running = new AtomicInteger();
 
   Bridge(Application application, AvajeWindow window) {
     this.application = application;
@@ -57,7 +60,34 @@ final class Bridge {
       window.reply("error", id, "unknown_command", "comando no registrado: " + name);
       return;
     }
-    Thread.ofVirtual().name("erid-command-" + name).start(() -> run(command, name, id, args));
+    running.incrementAndGet();
+    Thread.ofVirtual().name("erid-command-" + name).start(() -> {
+      try {
+        run(command, name, id, args);
+      } finally {
+        running.decrementAndGet();
+      }
+    });
+  }
+
+  /**
+   * Espera a los comandos en curso, que son hilos virtuales y morirían a medias con el proceso.
+   */
+  void awaitCommands(Duration limit) {
+    long deadline = System.nanoTime() + limit.toNanos();
+    while (running.get() > 0) {
+      if (System.nanoTime() - deadline >= 0) {
+        LOG.log(System.Logger.Level.WARNING, "se cierra con " + running.get()
+            + " comando(s) sin terminar tras " + limit.toSeconds() + " s");
+        return;
+      }
+      try {
+        Thread.sleep(10);
+      } catch (InterruptedException e) {
+        Thread.currentThread().interrupt();
+        return;
+      }
+    }
   }
 
   private void run(Command command, String name, String id, String args) {

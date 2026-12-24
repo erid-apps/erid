@@ -3,6 +3,7 @@ package dev.erid.webview.avaje;
 import dev.erid.webview.Application;
 import dev.erid.webview.WebViewBackend;
 import io.avaje.webview.Webview;
+import java.time.Duration;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -11,6 +12,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public final class AvajeBackend implements WebViewBackend {
 
   private static final AtomicBoolean STARTED = new AtomicBoolean();
+  private static final Duration COMMANDS_LIMIT = Duration.ofSeconds(5);
+  private static final Duration GTK_LIMIT = Duration.ofSeconds(5);
 
   @Override
   public void run(Application application) {
@@ -56,6 +59,10 @@ public final class AvajeBackend implements WebViewBackend {
         view.run();
       } finally {
         window.markClosed();
+        // Para que la ventana desaparezca de la pantalla mientras se espera. No atender aquí al
+        // bucle de GTK: hacerlo tras cerrar hace que WebKit aborte al salir el proceso.
+        Linux.flushDisplay();
+        bridge.awaitCommands(COMMANDS_LIMIT);
         removeShutdownHook(onShutdown);
       }
     } finally {
@@ -71,7 +78,8 @@ public final class AvajeBackend implements WebViewBackend {
     var hook = new Thread(() -> {
       window.close();
       try {
-        finished.await(5, TimeUnit.SECONDS);
+        // Cubre el cierre de la ventana y la espera a los comandos.
+        finished.await(GTK_LIMIT.plus(COMMANDS_LIMIT).toSeconds(), TimeUnit.SECONDS);
       } catch (InterruptedException e) {
         Thread.currentThread().interrupt();
       }

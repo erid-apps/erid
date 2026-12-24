@@ -296,3 +296,9 @@ Rangos HTTP, varias ventanas, menús, diálogos, cancelación y plazos de comand
 ## Salida del proceso (provisional)
 
 La aplicación debe llamar a `System.exit(0)` después de `Erid.run`. Sin ello, en la JVM y tras cerrar con `Window.close()`, el proceso aborta al salir (8 de 8 intentos con WebKitGTK 2.54.3): `WebKit::WebsiteDataStore` se destruye desde los manejadores de `exit` de libc. No se reprodujo con cierre por el usuario ni en Native Image (8 intentos cada caso). Queda por resolver dentro del adaptador para que la aplicación no tenga que hacerlo.
+
+La mitigación es frágil: atender al bucle de GTK (`g_main_context_iteration`) después de cerrar la ventana hace que el proceso aborte aunque se llame a `System.exit`. Por eso el adaptador solo vacía la cola hacia el compositor (`gdk_display_flush`) antes de esperar a los comandos.
+
+## Comandos en curso al cerrar
+
+`Erid.run` espera hasta 5 s a los comandos que sigan en marcha; si vence el plazo, registra un aviso y continúa. Mientras espera, sus llamadas a `Window` no hacen nada. `System.exit` dentro de un comando retrasa la salida esos 5 s; para salir desde un comando, `window().close()`.

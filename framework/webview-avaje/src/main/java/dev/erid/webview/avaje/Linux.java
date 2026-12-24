@@ -72,6 +72,18 @@ final class Linux {
     }
   }
 
+  /** Envía al compositor lo pendiente, sin despachar ningún evento. En el hilo de la interfaz. */
+  static void flushDisplay() {
+    try {
+      var gtk = library("libgtk-4.so.1");
+      var display = (MemorySegment)
+          function(gtk, "gdk_display_get_default", ADDRESS).invokeExact();
+      procedure(gtk, "gdk_display_flush", ADDRESS).invokeExact(display);
+    } catch (Throwable e) {
+      System.getLogger("erid").log(System.Logger.Level.ERROR, "gdk_display_flush", e);
+    }
+  }
+
   /** Llamar en el hilo de la interfaz, con GTK ya iniciado y antes de navegar. */
   static void serve(AssetLoader loader, String policy) {
     assets = loader;
