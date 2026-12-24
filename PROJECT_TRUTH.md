@@ -391,7 +391,17 @@ Implementa el diseño aprobado en [`docs/design/webview-api.md`](docs/design/web
 - De los hallazgos 8 a 10, uno es de severidad media y dos bajas.
 - **Hallazgo 11, recomendación:** el job `native` no corre en los PR (~5 min); conviene lanzar `workflow_dispatch` antes de fusionar cambios en FFM o en la metadata de GraalVM.
 - `framework/run-tests.sh` en NixOS con WebKitGTK 2.54.3: 1032 líneas `OK` y 0 fallos (`sh` y `dash`); con `--jvm`, 589 y 0.
-- **Sin probar:** esta rama en Ubuntu y en la CI; `SIGTERM` con un comando en curso; la mitigación del defecto 1 con cierre por el usuario como prueba de regresión (el modo `return` cierra con `close()`).
+- En Ubuntu 24.04 con WebKitGTK 2.52.6, sobre `c1ddfed`, sin fallos en ningún job:
+
+| Ejecución | JVM | Native Image |
+|---|---|---|
+| PR #2 (run `51635644239`) | 589 `OK`, 103 unitarias, 2 min 58 s | omitido en los PR |
+| `workflow_dispatch` (run `51635641264`) | 589 `OK`, 3 min 18 s | 1032 `OK`, 6 min 0 s |
+| CI de `main` (run `51638116185`) | 589 `OK`, 2 min 39 s | 1032 `OK`, 6 min 20 s |
+
+- En las dos primeras ejecuciones, con 2.52.6, la salida con `System.exit` desde `onReady`, `onCloseRequested` y un comando tardó entre 5,01 y 5,04 s (JVM y nativo), e `isClosed()` terminó el comando en bucle en 17–19 ms.
+- El modo `return-user`, añadido después, comprueba que tras el cierre por el usuario y con `System.exit(0)` el proceso sale limpio; `return` sigue cubriendo `close()`. En NixOS con 2.54.3: 1180 `OK` y 0 fallos (`sh` y `dash`).
+- **Sin probar:** `SIGTERM` con un comando en curso; que `return-user` falle si se quita `System.exit(0)` (con 2.54.3 el cierre por el usuario no aborta y el control requiere 2.52.6).
 
 **CI con GitHub Actions** (24-12-2026, `.github/workflows/ci.yml`, PR #1):
 
@@ -3036,5 +3046,6 @@ La primera meta no es implementar todo Tauri. Es demostrar una aplicación React
 | 24-12-2026 | Se añade a 3.8 la auditoría de `4608ca8`, sus correcciones y `SIGTERM` en JVM (24/24). | Mitigación del defecto 1 en la aplicación: **decisión aprobada** |
 | 24-12-2026 | Se añade a 3.8 la CI con GitHub Actions y sus primeros resultados, y se actualiza el próximo paso de 15. | Sin cambios de decisión |
 | 24-12-2026 | Se añaden a 3.8 la segunda auditoría (`901d6a6`), sus correcciones y la recomendación del hallazgo 11. | Sin cambios de decisión |
+| 24-12-2026 | Se registran en 3.8 los resultados en Ubuntu y CI de `c1ddfed` y el modo de autoprueba `return-user`. | Sin cambios de decisión |
 
 **Regla de mantenimiento:** cada cambio de alcance, decisión aprobada, propuesta relevante o evidencia que modifique el diseño debe registrarse aquí y en la sección correspondiente. Mantener explícita la diferencia entre confirmado, propuesto, por validar y pendiente de decisión.
