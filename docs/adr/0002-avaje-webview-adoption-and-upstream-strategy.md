@@ -43,6 +43,17 @@ Consultado en [GitHub](https://github.com/avaje/avaje-webview) el 23-12-2026:
 - No se encontraron PR externos ni guía de contribución: no se sabe cómo responderán.
 - No se vio ninguna incidencia sobre esquemas o assets (se revisaron títulos y búsquedas, no los cuerpos ni el código).
 
+### Publicado aguas arriba
+
+| Fecha | Qué | Estado consultado el 23-12-2026 |
+|---|---|---|
+| 23-12-2026 | [Incidencia #163](https://github.com/avaje/avaje-webview/issues/163): la metadata de Native Image (sintaxis `struct` y downcall de `gtk_box_new`), con aviso sobre `-H:+SharedArenaSupport` | Abierta; una respuesta de agradecimiento, sin compromiso |
+| 23-12-2026 | [PR #164](https://github.com/avaje/avaje-webview/pull/164): corrige la sintaxis `struct` y añade el downcall de `gtk_box_new` | Abierto, sin revisiones |
+
+El PR indica que se probó en Linux; no dice que las entradas `struct` son de macOS y que ahí no se ha probado.
+
+**La incidencia con los tres requisitos multiplataforma (punto 2 de la decisión) no se ha publicado.** Su borrador sigue en `docs/upstream/avaje-issue-custom-schemes.md`.
+
 ## Decisión propuesta
 
 1. **Adoptar Avaje Webview 1.0-RC1 de forma provisional, detrás de una interfaz propia de Erid.** El núcleo y la API pública no dependen de tipos de Avaje; el acoplamiento, incluido el FFM que se apoye en sus detalles internos, queda en un adaptador sustituible.
@@ -54,7 +65,7 @@ Consultado en [GitHub](https://github.com/avaje/avaje-webview) el 23-12-2026:
      3. poder elegir la carpeta de datos por aplicación en Windows.
    - Enviar primero la corrección pequeña de la metadata de Native Image (`struct(...)`), para medir la respuesta de los mantenedores. Las dos entradas describen rectángulos de Cocoa (cuatro `double` planos, así que `struct(jdouble,jdouble,jdouble,jdouble)` coincide con el código); la corrección solo se ha comprobado en que GraalVM en Linux acepta el archivo, no en macOS, y el PR debe decirlo. Borradores en `docs/upstream/`.
 
-3. **Plazo de cuatro semanas**, contado desde que se abra la incidencia. Si no hay respuesta o acuerdo, evaluar un fork temporal mínimo para desbloquear el soporte multiplataforma. El fork no queda aprobado por este ADR.
+3. **Plazo de cuatro semanas**, contado desde que se abra la incidencia de los tres requisitos (la #163 no la sustituye; el plazo no ha empezado). Si no hay respuesta o acuerdo, evaluar un fork temporal mínimo para desbloquear el soporte multiplataforma. El fork no queda aprobado por este ADR.
 
 4. **Descartar por ahora un adaptador FFM propio completo** para los tres sistemas.
 
@@ -74,6 +85,7 @@ Consultado en [GitHub](https://github.com/avaje/avaje-webview) el 23-12-2026:
 ## Pendiente
 
 - Validar macOS y Windows en hardware real.
-- Abrir la incidencia y el PR, y anotar aquí la fecha y los enlaces.
+- Publicar la incidencia de los tres requisitos y anotar aquí fecha y enlace: desde entonces cuenta el plazo.
+- Seguir la incidencia #163 y el PR #164. Cuando haya una versión con la corrección, retirar `--exclude-config` y la metadata corregida.
 - Decidir cómo se obtiene ese hardware o CI.
 - Revisar esta decisión al vencer el plazo o al publicarse Avaje 1.0.
