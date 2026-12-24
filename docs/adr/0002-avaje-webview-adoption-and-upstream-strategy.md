@@ -49,10 +49,9 @@ Consultado en [GitHub](https://github.com/avaje/avaje-webview) el 23-12-2026:
 |---|---|---|
 | 23-12-2026 | [Incidencia #163](https://github.com/avaje/avaje-webview/issues/163): la metadata de Native Image (sintaxis `struct` y downcall de `gtk_box_new`), con aviso sobre `-H:+SharedArenaSupport` | Abierta; una respuesta de agradecimiento, sin compromiso |
 | 23-12-2026 | [PR #164](https://github.com/avaje/avaje-webview/pull/164): corrige la sintaxis `struct` y añade el downcall de `gtk_box_new` | Abierto, sin revisiones |
+| 23-12-2026 | [Incidencia #165](https://github.com/avaje/avaje-webview/issues/165): los tres requisitos multiplataforma (punto 2 de la decisión). **Plazo de cuatro semanas: vence el 20-01-2027** | Publicada |
 
-El PR indica que se probó en Linux; no dice que las entradas `struct` son de macOS y que ahí no se ha probado.
-
-**La incidencia con los tres requisitos multiplataforma (punto 2 de la decisión) no se ha publicado.** Su borrador sigue en `docs/upstream/avaje-issue-custom-schemes.md`.
+El PR indica que se probó en Linux, y un comentario del 23-12-2026 aclara que las entradas `struct` son de macOS (Cocoa) y que ahí no se han probado.
 
 ## Decisión propuesta
 
@@ -65,7 +64,7 @@ El PR indica que se probó en Linux; no dice que las entradas `struct` son de ma
      3. poder elegir la carpeta de datos por aplicación en Windows.
    - Enviar primero la corrección pequeña de la metadata de Native Image (`struct(...)`), para medir la respuesta de los mantenedores. Las dos entradas describen rectángulos de Cocoa (cuatro `double` planos, así que `struct(jdouble,jdouble,jdouble,jdouble)` coincide con el código); la corrección solo se ha comprobado en que GraalVM en Linux acepta el archivo, no en macOS, y el PR debe decirlo. Borradores en `docs/upstream/`.
 
-3. **Plazo de cuatro semanas**, contado desde que se abra la incidencia de los tres requisitos (la #163 no la sustituye; el plazo no ha empezado). Si no hay respuesta o acuerdo, evaluar un fork temporal mínimo para desbloquear el soporte multiplataforma. El fork no queda aprobado por este ADR.
+3. **Plazo de cuatro semanas**, contado desde que se abrió la incidencia de los tres requisitos (#165, 23-12-2026): **vence el 20-01-2027**. Si no hay respuesta o acuerdo, evaluar un fork temporal mínimo para desbloquear el soporte multiplataforma. El fork no queda aprobado por este ADR.
 
 4. **Descartar por ahora un adaptador FFM propio completo** para los tres sistemas.
 
@@ -85,7 +84,7 @@ El PR indica que se probó en Linux; no dice que las entradas `struct` son de ma
 ## Pendiente
 
 - Validar macOS y Windows en hardware real.
-- Publicar la incidencia de los tres requisitos y anotar aquí fecha y enlace: desde entonces cuenta el plazo.
+- Seguir la incidencia #165 y revisar esta decisión el 20-01-2027.
 - Seguir la incidencia #163 y el PR #164. Cuando haya una versión con la corrección, retirar `--exclude-config` y la metadata corregida.
 - Decidir cómo se obtiene ese hardware o CI.
 - Revisar esta decisión al vencer el plazo o al publicarse Avaje 1.0.
