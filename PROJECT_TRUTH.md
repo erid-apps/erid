@@ -377,6 +377,14 @@ Implementa el diseño aprobado en [`docs/design/webview-api.md`](docs/design/web
 - `framework/run-tests.sh`: 747 líneas `OK`, 0 fallos.
 - **Sin probar:** `System.exit` dentro de un comando, `SIGTERM` con un comando en curso y la repetición de la auditoría en Ubuntu.
 
+**CI con GitHub Actions** (24-12-2026, `.github/workflows/ci.yml`, PR #1):
+
+- `jvm`: en cada PR a `main`, push a `main` y ejecución manual. `native`: solo en push a `main` y ejecución manual.
+- Ubuntu 24.04, WebKitGTK 2.52.6, Xvfb; GraalVM CE 25.0.2 en `native`. Las acciones van fijadas por commit.
+- Primera validación en el PR, con un commit temporal para ejecutar `native` (retirado después): `jvm` 395 líneas `OK` y 0 fallos (2 min 42 s); `native` 747 y 0 (5 min 12 s).
+- La primera ejecución partió sin caché: las dependencias de Maven y pnpm se descargan desde cero. **Sin probar desde cero: los pasos del README con Nix.**
+- `run-tests.sh` admite `--jvm` y `ERID_ONLINE=1`; sin ellos trabaja sin red.
+
 **Modo desarrollo, implementado** (solo JVM):
 
 - `Application.devServer(URI)` acepta únicamente `http://localhost:<puerto>` o `http://127.0.0.1:<puerto>`, sin ruta. La navegación queda limitada a ese origen y no se sirven los assets. En Native Image, `Erid.run` falla antes de abrir la ventana.
@@ -2966,7 +2974,7 @@ La sección 7.16 investiga el catálogo confiable de toolchains. La propuesta di
 
 La primera meta no es implementar todo Tauri. Es demostrar una aplicación React que invoque Java mediante un bridge, cargue assets locales y pueda compilarse a Native Image sin JVM externa. Después se compara con Tauri en memoria total, CPU, arranque, tamaño y estabilidad. Los umbrales de rendimiento, el build system del repositorio, los presupuestos de instalación y varias decisiones de distribución permanecen pendientes; el nombre (Erid) y la licencia (Apache-2.0) están decididos.
 
-**Próximo paso técnico recomendado:** el prototipo vertical en Linux, Native Image y el benchmark frente a Tauri **ya están hechos**. Quedan la CI con la preparación desde cero, los defectos de auditoría pendientes y la revisión del ADR 0002 el 20-01-2027.
+**Próximo paso técnico recomendado:** el prototipo vertical en Linux, Native Image y el benchmark frente a Tauri **ya están hechos**. La CI (JVM y Native Image en Ubuntu 24.04) está hecha. Quedan los pasos del README desde cero con Nix, el defecto 5 de la auditoría y la revisión del ADR 0002 el 20-01-2027.
 
 ---
 
@@ -3010,5 +3018,6 @@ La primera meta no es implementar todo Tauri. Es demostrar una aplicación React
 | 23-12-2026 | Se elige la licencia Apache-2.0 para Erid; se añaden `LICENSE` y `README.md` en la raíz. | **Decisión aprobada** |
 | 24-12-2026 | Se corrigen 12.2 y 15: la licencia Apache-2.0 ya está decidida y el prototipo vertical ya está hecho. | Corrección de texto desactualizado; sin decisiones nuevas |
 | 24-12-2026 | Se añade a 3.8 la auditoría de `4608ca8`, sus correcciones y `SIGTERM` en JVM (24/24). | Mitigación del defecto 1 en la aplicación: **decisión aprobada** |
+| 24-12-2026 | Se añade a 3.8 la CI con GitHub Actions y sus primeros resultados, y se actualiza el próximo paso de 15. | Sin cambios de decisión |
 
 **Regla de mantenimiento:** cada cambio de alcance, decisión aprobada, propuesta relevante o evidencia que modifique el diseño debe registrarse aquí y en la sección correspondiente. Mantener explícita la diferencia entre confirmado, propuesto, por validar y pendiente de decisión.
