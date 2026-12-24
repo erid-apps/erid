@@ -199,8 +199,8 @@ El adaptador toma una referencia del `WebKitURISchemeRequest` (`g_object_ref`) e
 import java.io.IOException;
 import java.io.InputStream;
 
-/** Recurso servido al WebView. {@code length} es -1 si no se conoce. */
-public record Asset(String contentType, long length, Body body) {
+/** Recurso servido al WebView. El cuerpo se lee entero antes de responder. */
+public record Asset(String contentType, Body body) {
   @FunctionalInterface
   public interface Body {
     InputStream open() throws IOException;

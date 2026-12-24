@@ -397,17 +397,17 @@ public final class Main {
       }
       if (path.equals("/slow.bin")) {
         sleep(1_000);
-        return Optional.of(new Asset(null, -1, () -> new ByteArrayInputStream(new byte[] {1})));
+        return Optional.of(new Asset(null, () -> new ByteArrayInputStream(new byte[] {1})));
       }
       if (path.equals("/boom.js")) {
         throw new AssertionError("fallo provocado en AssetLoader");
       }
       if (path.equals("/sin-tipo.bin")) {
-        return Optional.of(new Asset(null, -1, () -> new ByteArrayInputStream(new byte[] {1})));
+        return Optional.of(new Asset(null, () -> new ByteArrayInputStream(new byte[] {1})));
       }
       var type = TYPES.get(path.substring(path.lastIndexOf('.') + 1));
       URL url = type == null ? null : Main.class.getResource(root + path);
-      return Optional.ofNullable(url).map(found -> new Asset(type, -1, found::openStream));
+      return Optional.ofNullable(url).map(found -> new Asset(type, found::openStream));
     };
   }
 }

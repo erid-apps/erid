@@ -74,9 +74,9 @@ public final class AvajeUnitChecks {
         AssetRules.path("erid://localhost" + deep + "/.."));
 
     equal("contentType nulo", "application/octet-stream",
-        AssetRules.contentType(new Asset(null, -1, java.io.InputStream::nullInputStream)));
+        AssetRules.contentType(new Asset(null, java.io.InputStream::nullInputStream)));
     equal("contentType dado", "text/css",
-        AssetRules.contentType(new Asset("text/css", -1, java.io.InputStream::nullInputStream)));
+        AssetRules.contentType(new Asset("text/css", java.io.InputStream::nullInputStream)));
   }
 
   private static void crashPolicy() {
