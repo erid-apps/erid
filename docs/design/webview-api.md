@@ -292,3 +292,7 @@ Rangos HTTP, varias ventanas, menús, diálogos, cancelación y plazos de comand
 
 - Un origen con el identificador como host (`erid://<appId>/`), que aislaría los datos también por origen.
 - macOS y Windows (ADR 0002).
+
+## Salida del proceso (provisional)
+
+La aplicación debe llamar a `System.exit(0)` después de `Erid.run`. Sin ello, en la JVM y tras cerrar con `Window.close()`, el proceso aborta al salir (8 de 8 intentos con WebKitGTK 2.54.3): `WebKit::WebsiteDataStore` se destruye desde los manejadores de `exit` de libc. No se reprodujo con cierre por el usuario ni en Native Image (8 intentos cada caso). Queda por resolver dentro del adaptador para que la aplicación no tenga que hacerlo.

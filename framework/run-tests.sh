@@ -16,14 +16,23 @@ cp="webview-demo/target/webview-demo-0.1.0-SNAPSHOT.jar:webview-api/target/webvi
 cp="$cp:webview-avaje/target/webview-avaje-0.1.0-SNAPSHOT.jar"
 cp="$cp:$m2/io/avaje/webview/avaje-webview/1.0-RC1/avaje-webview-1.0-RC1.jar:$m2/org/jspecify/jspecify/1.0.1/jspecify-1.0.1.jar"
 status=0
-for ending in user program error; do
+# Un proceso que aborta al salir puede haber impreso todo en orden: el código también cuenta.
+ran() {
+  if [ "$1" -ne 0 ]; then echo "FALLO código de salida $1"; status=1
+  elif [ "$ending" = return ]; then echo "OK    salida sin abortar"; fi
+}
+for ending in user program error return; do
   echo "--- JVM, cierre $ending"
   ERID_SELF_TEST=$ending timeout 90 java --enable-native-access=ALL-UNNAMED -cp "$cp" dev.erid.demo.Main \
-    > "$cache/fw-jvm-$ending.log" 2>&1 || status=1
+    > "$cache/fw-jvm-$ending.log" 2>&1
+  code=$?
   grep -E "^(OK|FALLO)|peticiones" "$cache/fw-jvm-$ending.log"
+  ran $code
   echo "--- Native Image, cierre $ending"
-  ERID_SELF_TEST=$ending timeout 90 webview-demo/target/erid-demo > "$cache/fw-native-$ending.log" 2>&1 || status=1
+  ERID_SELF_TEST=$ending timeout 90 webview-demo/target/erid-demo > "$cache/fw-native-$ending.log" 2>&1
+  code=$?
   grep -E "^(OK|FALLO)|peticiones" "$cache/fw-native-$ending.log"
+  ran $code
 done
 # Modo desarrollo: Vite en un puerto propio; si está ocupado, la prueba falla en vez de usar otro.
 port=5179

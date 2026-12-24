@@ -28,8 +28,9 @@ import java.util.concurrent.atomic.AtomicInteger;
 /**
  * Aplicación de prueba. Con ERID_SELF_TEST la interfaz se prueba a sí misma, informa y cierra;
  * además se abre un servidor local que hace de "página ajena" y cuenta las visitas. El valor decide
- * cómo termina: "user" (cierre permitido), "program" ({@code close()} con veto activo) o "error"
- * (la comprobación de cierre lanza una excepción). Con ERID_DEV_SERVER carga la interfaz desde Vite;
+ * cómo termina: "user" (cierre permitido), "program" ({@code close()} con veto activo), "error"
+ * (la comprobación de cierre lanza una excepción) o "return" (como "program", pero saliendo por el
+ * mismo camino que una aplicación normal). Con ERID_DEV_SERVER carga la interfaz desde Vite;
  * la autoprueba de ese modo es "dev".
  */
 public final class Main {
@@ -106,7 +107,7 @@ public final class Main {
           var report = call.argsJson();
           passed = !report.contains("FALLO");
           System.out.println(report.substring(1, report.length() - 1).replace("\\n", "\n"));
-          if (ending.equals("program") || ending.equals("dev")) {
+          if (ending.equals("program") || ending.equals("return") || ending.equals("dev")) {
             call.window().close();
           } else {
             closePolicy = ending.equals("error") ? "throw" : "allow";
@@ -197,14 +198,19 @@ public final class Main {
       // Con "program" close() no consulta: queda la única consulta del cierre vetado.
       int expectedChecks = switch (ending) {
         case "dev" -> 0;
-        case "program" -> 1;
+        case "program", "return" -> 1;
         default -> 2;
       };
       boolean closedWell = !timedOut && closeChecks.get() == expectedChecks;
       System.out.println((closedWell ? "OK    " : "FALLO ") + "cierre '" + ending + "' -> "
           + closeChecks.get() + " consultas");
-      System.exit(passed && policyApiPassed && closedWell && foreignHits.get() == 0 ? 0 : 1);
+      boolean success = passed && policyApiPassed && closedWell && foreignHits.get() == 0;
+      if (!success || !ending.equals("return")) {
+        System.exit(success ? 0 : 1);
+      }
     }
+    // Provisional: sin esto, en la JVM el proceso puede abortar al salir (ver Erid.run).
+    System.exit(0);
   }
 
   private static void edit(Path file, String from, String to) throws IOException {
