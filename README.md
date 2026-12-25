@@ -64,6 +64,7 @@ El contrato completo está en [el diseño de la API](docs/design/webview-api.md)
 - **Rendimiento:** las cifras de [`results.json`](framework/results.json) son del 23-12-2026, anteriores a la CSP, a la carga asíncrona de assets y a su tope. Se volverán a medir, junto con el umbral de memoria (PSS).
 - **Sin validar a mano:** estos pasos desde cero con Nix (sin cachés previas), el comportamiento en Wayland, la GPU y el sandbox de WebKit. Las pruebas son automáticas: la CI usa Xvfb, sin GPU, y deja el sandbox activo, pero ninguna prueba comprueba el aislamiento.
 - No hay artefactos ni binarios publicados: se compila desde el código.
+- **El binario nativo compilado en el `devShell` de Nix no es portable:** su intérprete y su `RUNPATH` apuntan a `/nix/store`, y GTK y WebKitGTK solo se encuentran dentro del shell. El empaquetado está pendiente.
 
 ## Requisitos
 
@@ -115,7 +116,20 @@ En otra, la demo en la JVM apuntando a ese servidor:
 ./vertical-slice/env.sh framework/run-tests.sh
 ```
 
-Compila y ejecuta la autoprueba en JVM, en Native Image y en modo desarrollo. Abre y cierra ventanas varias veces, usa el puerto 5179 y termina con código 0 si todo pasa. Funciona **sin red**, así que requiere haber hecho antes la preparación.
+Compila y ejecuta en JVM y en Native Image (con `--jvm`, solo en la JVM) las pruebas unitarias, la autoprueba y los escenarios que se observan desde fuera:
+
+- salida con `System.exit` desde distintos puntos, `SIGTERM` con un comando en curso y salidas limpias con `System.exit(0)`;
+- caída de `WebKitWebProcess`, antes y después de cargar la primera página;
+- recarga y caída con los 8 huecos de carga ocupados, y 60 assets grandes a la vez;
+- modo desarrollo con Vite (solo en la JVM).
+
+Abre y cierra ventanas muchas veces, mata procesos web de la propia demo, usa el puerto 5179 y termina con código 0 si todo pasa. Funciona **sin red**, así que requiere haber hecho antes la preparación.
+
+El control negativo de la salida va aparte, porque **hace abortar la demo a propósito** (el sistema puede guardar los volcados). Ejecuta las pruebas de salida sin `System.exit(0)` y falla si no abortan. Usa lo que compiló `run-tests.sh`:
+
+```sh
+./vertical-slice/env.sh framework/exit-control.sh
+```
 
 Las pruebas sin ventana (no necesitan pantalla ni WebKit) se pueden correr solas:
 
