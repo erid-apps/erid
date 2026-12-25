@@ -371,6 +371,13 @@ Implementa el diseño aprobado en [`docs/design/webview-api.md`](docs/design/web
 
 **Auditorías** (hallazgos, correcciones y mediciones de cada una): [`4608ca8`](docs/audits/audit-4608ca8.md), [`901d6a6`](docs/audits/audit-901d6a6.md), [`c1ddfed`](docs/audits/audit-c1ddfed.md), [`cc721e1`](docs/audits/audit-cc721e1.md) y [`c0a60ab`](docs/audits/audit-c0a60ab.md). Recomendación vigente (hallazgo 11): antes de fusionar cambios en FFM o en la metadata de GraalVM, lanzar `workflow_dispatch`, porque el job `native` no corre en los PR.
 
+**Corte `v0.1.0-alpha.1`** (25-12-2026): preparado en el PR #10, sobre `89c41f3` (incluye `437049b`); la versión se subió en el PR #9. Sin tag ni release todavía.
+
+- CI sobre `89c41f3`: JVM 833 `OK` y 0 fallos (runs `51863471273`, del PR, y `51863469563`, manual); Native Image 1258 `OK` y 0 fallos (run `51863469563`). En NixOS: 1258 `OK` y 0 fallos con `sh` y con `dash`, y `exit-control.sh` da `134` a la primera en `exit` y `exit-user`. El bloque «Sin Nix» del README se probó en NixOS dentro del devShell (711 `OK`), no con los paquetes de Fedora.
+- Fedora 45 sobre `437049b` (sin Nix, librerías nativas, Wayland, SELinux `Enforcing`): `run-tests.sh --jvm` 583 `OK` y 0 fallos en `fw-jvm-*.log`, `exit-control.sh` `134` (2555 y 2443 ms), `ausearch` sin denegaciones AVC y cierre con el botón × con código 0. Sin probar Native Image ni `env.sh`: el instalador de Nix 2.36.1 falla por `NixOS/nix#2374`.
+- Kali Rolling (X11, `llvmpipe`): sobre `401b8d5`, 120 unitarias y 583 `OK` sin fallos en JVM (`Sandboxed.WebProcess` activo), y `exit-control.sh` reprodujo un cuelgue inmune a `SIGTERM` (48 min 46 s) y el aborto `134` (3061 y 3242 ms). Sobre `437049b`, `env.sh` funciona sin `NIX_CONFIG` y el cierre interactivo da código 0; no se envió `WM_DELETE_WINDOW` de forma explícita. Sin probar Native Image.
+- Límite menor: en X11, si la ventana se destruye desde fuera (`XDestroyWindow`, `xdotool windowclose`), la JVM sigue viva hasta `SIGTERM` (143), con avisos `gtk_native_unrealize` y `verify_priv_unrealized`.
+
 **Pendiente:**
 
 - Resolver la salida del proceso dentro del adaptador.
@@ -3026,5 +3033,6 @@ La primera meta no es implementar todo Tauri. Es demostrar una aplicación React
 | 24-12-2026 | El histórico de las tres auditorías pasa de 3.8 a `docs/audits/`; 3.8 queda con el estado vigente y los pendientes. Se registran las correcciones de la tercera (`c1ddfed`). | Sin cambios de decisión |
 | 24-12-2026 | Se registran en 3.8 la cuarta auditoría (`cc721e1`) y sus correcciones: tope de cargas, caída antes de la primera página y escenarios de salida. | Sin cambios de decisión |
 | 24-12-2026 | Se registran en 3.8 la quinta auditoría (`c0a60ab`) y sus correcciones: tope de cargas por página y control negativo de la salida. | Sin cambios de decisión |
+| 25-12-2026 | Se registra en 3.8 el corte `v0.1.0-alpha.1` preparado en el PR #10, con la validación en CI, NixOS, Fedora 45 y Kali Rolling, y lo que queda sin probar. | Sin cambios de decisión; sin tag ni release |
 
 **Regla de mantenimiento:** cada cambio de alcance, decisión aprobada, propuesta relevante o evidencia que modifique el diseño debe registrarse aquí y en la sección correspondiente. Mantener explícita la diferencia entre confirmado, propuesto, por validar y pendiente de decisión.

@@ -38,6 +38,7 @@ El contrato completo está en [el diseño de la API](docs/design/webview-api.md)
 ### Cierre y salida del proceso
 
 - **`System.exit(0)` tras `Erid.run(...)` es obligatorio.** Sin él, en la JVM el proceso falla al salir de forma muy frecuente, aunque no siempre: aborta con `SIGABRT` (código 134) y a veces se queda colgado. Ocurre tanto si cierra el programa como si cierra el usuario. La CI comprueba con WebKitGTK 2.52.6 que sin la llamada aborta ([`exit-control.sh`](framework/exit-control.sh)); con 2.54.3 se ha comprobado a mano. En Native Image con 2.54.3 no se reprodujo ([detalle](docs/design/webview-api.md#salida-del-proceso-provisional)).
+- En X11, si otro programa destruye la ventana sin pedir que se cierre (`XDestroyWindow`, p. ej. `xdotool windowclose`), el proceso sigue vivo hasta que recibe `SIGTERM`. Visto en Kali.
 - Al cerrar se espera hasta 5 s a los comandos en curso, sin interrumpirlos. Si alguno sigue en marcha, se avisa en `stderr`. Con `SIGTERM` pasa lo mismo y el proceso sale con 143. A las cargas de `AssetLoader` no se las espera ([detalle](docs/design/webview-api.md#comandos-en-curso-al-cerrar)).
 
 ### Caída del proceso web
@@ -62,20 +63,28 @@ El contrato completo está en [el diseño de la API](docs/design/webview-api.md)
 ### Sin medir o sin validar
 
 - **Rendimiento:** las cifras de [`results.json`](framework/results.json) son del 23-12-2026, anteriores a la CSP, a la carga asíncrona de assets y a su tope. Se volverán a medir, junto con el umbral de memoria (PSS).
-- **Sin validar a mano:** estos pasos desde cero con Nix (sin cachés previas), el comportamiento en Wayland, la GPU y el sandbox de WebKit. Las pruebas son automáticas: la CI usa Xvfb, sin GPU, y deja el sandbox activo, pero ninguna prueba comprueba el aislamiento.
+- **Validado a mano fuera de NixOS**, en ambos casos con render por software (`llvmpipe`):
+  - Fedora 45 (Wayland, SELinux `Enforcing`, WebKitGTK 2.54.5, OpenJDK 25, sin Nix): `run-tests.sh --jvm` sin fallos y sin denegaciones de SELinux, `exit-control.sh` aborta como se espera y la demo se cierra con su botón y código 0.
+  - Kali Rolling (X11): `env.sh` funciona sin definir `NIX_CONFIG`, y la demo en la JVM se cierra desde el gestor de ventanas con código 0.
+- **Sin validar a mano:** Native Image en Fedora y en Kali, `env.sh` en Fedora (bloqueado por [NixOS/nix#2374](https://github.com/NixOS/nix/issues/2374)) y una GPU real. Ninguna prueba comprueba el aislamiento del sandbox de WebKit; la CI lo deja activo y usa Xvfb, sin GPU.
 - No hay artefactos ni binarios publicados: se compila desde el código.
 - **El binario nativo compilado en el `devShell` de Nix no es portable:** su intérprete y su `RUNPATH` apuntan a `/nix/store`, y GTK y WebKitGTK solo se encuentran dentro del shell. El empaquetado está pendiente.
 
 ## Requisitos
 
 - Linux x86_64 con sesión gráfica.
-- [Nix](https://nixos.org/download/) con `nix-command` y `flakes` activados.
+- [Nix](https://nixos.org/download/). No hace falta activar `nix-command` ni `flakes`: `vertical-slice/env.sh` los pide al llamar a Nix.
+- Git.
+
+> **Con SELinux en `Enforcing`** (p. ej., Fedora), el instalador oficial de Nix falla ([NixOS/nix#2374](https://github.com/NixOS/nix/issues/2374)). En ese caso se puede [compilar y probar en la JVM sin Nix](#sin-nix-solo-jvm).
 
 `vertical-slice/env.sh` entra en un shell con GraalVM, Maven, Node, pnpm, GTK y WebKitGTK, y deja las cachés de Maven, pnpm y la aplicación en `vertical-slice/.cache/`. Todos los comandos se ejecutan **desde la raíz del repositorio**.
 
 ## Preparación (una vez, necesita red)
 
 ```sh
+git clone https://github.com/erid-apps/erid.git
+cd erid
 ./vertical-slice/env.sh sh -c 'cd framework/webview-demo/frontend && pnpm install --frozen-lockfile && pnpm build'
 ./vertical-slice/env.sh sh -c 'cd framework && mvn -B -Pnative package'
 ```
@@ -87,6 +96,23 @@ La primera vez se descargan las herramientas y las dependencias. La compilación
 ```sh
 ./vertical-slice/env.sh framework/webview-demo/target/erid-demo
 ```
+
+La ventana muestra solo `Erid` y `evento desde onReady`, y espera a que la cierres.
+
+### Sin Nix (solo JVM)
+
+Hacen falta JDK 25, Maven, Node 22, `pnpm` 11 y los paquetes `gtk4` y `webkitgtk6.0` del sistema (nombres de Fedora). Desde la raíz del repositorio, esto descarga las dependencias, compila, prueba en la JVM (abre muchas ventanas; ver [Pruebas](#pruebas)) y arranca la demo:
+
+```sh
+ERID_ONLINE=1 framework/run-tests.sh --jvm
+m2=vertical-slice/.cache/m2
+cp=$(printf "%s:" framework/webview-*/target/webview-*-0.1.0-alpha.1.jar)
+cp=$cp$m2/io/avaje/webview/avaje-webview/1.0-RC1/avaje-webview-1.0-RC1.jar
+cp=$cp:$m2/org/jspecify/jspecify/1.0.1/jspecify-1.0.1.jar
+java --enable-native-access=ALL-UNNAMED -cp "$cp" dev.erid.demo.Main
+```
+
+Native Image sin Nix no se ha probado.
 
 ### Modo desarrollo
 
@@ -123,7 +149,11 @@ Compila y ejecuta en JVM y en Native Image (con `--jvm`, solo en la JVM) las pru
 - recarga y caída con los 8 huecos de carga ocupados, y 60 assets grandes a la vez;
 - modo desarrollo con Vite (solo en la JVM).
 
-Abre y cierra ventanas muchas veces, mata procesos web de la propia demo, usa el puerto 5179 y termina con código 0 si todo pasa. Funciona **sin red**, así que requiere haber hecho antes la preparación.
+Abre y cierra ventanas muchas veces, mata procesos web de la propia demo, usa el puerto 5179 y termina con código 0 si todo pasa. Funciona **sin red**, así que requiere haber hecho antes la preparación. Si lo lanzas antes (con `vertical-slice/.cache/` vacío), necesita `ERID_ONLINE=1`:
+
+```sh
+ERID_ONLINE=1 ./vertical-slice/env.sh framework/run-tests.sh
+```
 
 El control negativo de la salida va aparte, porque **hace abortar la demo a propósito** (el sistema puede guardar los volcados). Ejecuta las pruebas de salida sin `System.exit(0)` y falla si no abortan. Usa lo que compiló `run-tests.sh`:
 

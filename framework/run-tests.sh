@@ -27,16 +27,17 @@ export XDG_DATA_HOME="$cache/data-framework"
 rm -rf "$XDG_DATA_HOME" */target webview-demo/frontend/dev-test
 if [ $unit_only = 0 ]; then
   (cd webview-demo/frontend && pnpm install $pnpm_offline --frozen-lockfile && pnpm build) > "$cache/fw-front.log" 2>&1 \
-    || { tail -20 "$cache/fw-front.log"; exit 1; }
+    || { tail -n 20 "$cache/fw-front.log"; exit 1; }
 fi
 # -DskipTests: las unitarias se ejecutan abajo, una sola vez y con su salida a la vista.
 mvn -B -ntp $mvn_offline $profile -Dmaven.repo.local="$m2" -DskipTests package > "$cache/fw-build.log" 2>&1 \
-  || { grep -E "ERROR|^Error" "$cache/fw-build.log" | head -20; exit 1; }
+  || { grep -E "ERROR|^Error" "$cache/fw-build.log" | head -n 20; exit 1; }
 grep -E "Finished generating" "$cache/fw-build.log"
 cp="webview-demo/target/webview-demo-0.1.0-alpha.1.jar:webview-api/target/webview-api-0.1.0-alpha.1.jar"
 cp="$cp:webview-avaje/target/webview-avaje-0.1.0-alpha.1.jar"
 cp="$cp:$m2/io/avaje/webview/avaje-webview/1.0-RC1/avaje-webview-1.0-RC1.jar:$m2/org/jspecify/jspecify/1.0.1/jspecify-1.0.1.jar"
 status=0
+# Todos los timeout llevan -k: hay cuelgues que ignoran SIGTERM. Entonces dan 137 en vez de 124.
 echo "--- Pruebas unitarias (sin ventana)"
 java -cp "webview-api/target/test-classes:webview-api/target/classes" dev.erid.webview.ApiUnitChecks || status=1
 java -cp "webview-avaje/target/test-classes:webview-avaje/target/classes:webview-api/target/classes:$m2/io/avaje/webview/avaje-webview/1.0-RC1/avaje-webview-1.0-RC1.jar" \
@@ -54,14 +55,14 @@ ran() {
 }
 for ending in user program error return return-user stuck watch; do
   echo "--- JVM, cierre $ending"
-  ERID_SELF_TEST=$ending timeout 90 java --enable-native-access=ALL-UNNAMED -cp "$cp" dev.erid.demo.Main \
+  ERID_SELF_TEST=$ending timeout -k 5 90 java --enable-native-access=ALL-UNNAMED -cp "$cp" dev.erid.demo.Main \
     > "$cache/fw-jvm-$ending.log" 2>&1
   code=$?
   grep -E "^(OK|FALLO)|peticiones" "$cache/fw-jvm-$ending.log"
   ran $code
   if [ $native = 1 ]; then
     echo "--- Native Image, cierre $ending"
-    ERID_SELF_TEST=$ending timeout 90 webview-demo/target/erid-demo > "$cache/fw-native-$ending.log" 2>&1
+    ERID_SELF_TEST=$ending timeout -k 5 90 webview-demo/target/erid-demo > "$cache/fw-native-$ending.log" 2>&1
     code=$?
     grep -E "^(OK|FALLO)|peticiones" "$cache/fw-native-$ending.log"
     ran $code
@@ -72,7 +73,7 @@ done
 exit_from() { # $1 = callback, $2 = etiqueta, $3 = registro; el resto, la orden
   from=$1 label=$2 log=$3
   shift 3
-  ERID_EXIT_FROM=$from timeout 30 "$@" > "$log" 2>&1
+  ERID_EXIT_FROM=$from timeout -k 5 30 "$@" > "$log" 2>&1
   code=$?
   end=$(date +%s%3N)
   start=$(sed -n 's/^EXIT //p' "$log")
@@ -121,7 +122,7 @@ fi
 crash() { # $1 = etiqueta, $2 = registro; el resto, la orden
   label=$1 log=$2
   shift 2
-  ERID_SCENARIO=crash timeout 60 "$@" > "$log" 2>&1
+  ERID_SCENARIO=crash timeout -k 5 60 "$@" > "$log" 2>&1
   code=$?
   if [ $code -eq 0 ] && grep -q '^OK    caída' "$log" && grep -q 'se recarga la página' "$log" \
       && grep -q 'se cierra la ventana' "$log" && ! grep -qE 'CRITICAL|no se pudo' "$log"; then
@@ -139,7 +140,7 @@ fi
 early_crash() { # $1 = escenario, $2 = etiqueta, $3 = registro; el resto, la orden
   scenario=$1 label=$2 log=$3
   shift 3
-  ERID_SCENARIO=$scenario timeout 60 "$@" > "$log" 2>&1
+  ERID_SCENARIO=$scenario timeout -k 5 60 "$@" > "$log" 2>&1
   code=$?
   if [ $code -eq 0 ] && grep -q '^OK    caída antes' "$log" && ! grep -q 'CRITICAL' "$log"; then
     echo "OK    $label: caída antes de la primera página ($scenario), se vuelve a cargar"
@@ -156,7 +157,7 @@ fi
 replaced() { # $1 = escenario, $2 = etiqueta, $3 = registro; el resto, la orden
   scenario=$1 label=$2 log=$3
   shift 3
-  ERID_SCENARIO=$scenario timeout 90 "$@" > "$log" 2>&1
+  ERID_SCENARIO=$scenario timeout -k 5 90 "$@" > "$log" 2>&1
   code=$?
   if [ $code -eq 0 ] && grep -q '^OK    la página nueva' "$log" && ! grep -q 'CRITICAL' "$log"; then
     echo "OK    $label: $scenario, la página nueva carga en $(sed -n 's/^OK    la página nueva.*-> //p' "$log")"
@@ -183,7 +184,7 @@ clean_exit() { # $1 = escenario, $2 = etiqueta, $3 = repeticiones, $4 = registro
   shift 4
   bad=0
   for _ in $(seq "$times"); do
-    ERID_SCENARIO=$scenario timeout 30 "$@" > "$log" 2>&1 || bad=$((bad + 1))
+    ERID_SCENARIO=$scenario timeout -k 5 30 "$@" > "$log" 2>&1 || bad=$((bad + 1))
   done
   if [ $bad -eq 0 ]; then
     echo "OK    $label: $scenario, $times de $times salidas limpias"
@@ -201,7 +202,7 @@ done
 big() { # $1 = etiqueta, $2 = registro; el resto, la orden
   label=$1 log=$2
   shift 2
-  ERID_SCENARIO=big timeout 90 "$@" > "$log" 2>&1
+  ERID_SCENARIO=big timeout -k 5 90 "$@" > "$log" 2>&1
   code=$?
   if [ $code -eq 0 ] && grep -q '^OK    60 assets' "$log"; then
     echo "OK    $label: 60 assets de 8 MB con -Xmx256m, 60 de 60 ($(sed -n 's/^PICO //p' "$log"))"
@@ -238,21 +239,21 @@ TSX
   if kill -0 $vite 2>/dev/null; then
     echo "--- JVM, modo desarrollo en $host"
     ERID_SELF_TEST=dev ERID_DEV_SERVER=http://$host:$port ERID_PROBE="$dev" \
-      timeout 90 java --enable-native-access=ALL-UNNAMED -cp "$cp" dev.erid.demo.Main \
+      timeout -k 5 90 java --enable-native-access=ALL-UNNAMED -cp "$cp" dev.erid.demo.Main \
       > "$cache/fw-jvm-dev-$host.log" 2>&1 || status=1
     grep -E "^(OK|FALLO)|peticiones" "$cache/fw-jvm-dev-$host.log"
     kill $vite
   else
-    echo "FALLO Vite no arrancó"; tail -5 "$log"; status=1
+    echo "FALLO Vite no arrancó"; tail -n 5 "$log"; status=1
   fi
   wait $vite 2>/dev/null
   vite=
 done
 if [ $native = 1 ]; then
   echo "--- Native Image rechaza devServer"
-  ERID_DEV_SERVER=http://localhost:$port timeout 30 webview-demo/target/erid-demo > "$cache/fw-native-dev.log" 2>&1
+  ERID_DEV_SERVER=http://localhost:$port timeout -k 5 30 webview-demo/target/erid-demo > "$cache/fw-native-dev.log" 2>&1
   code=$?
-  if [ $code -ne 0 ] && [ $code -ne 124 ] && grep -q "devServer solo está permitido en la JVM" "$cache/fw-native-dev.log"; then
+  if [ $code -ne 0 ] && [ $code -ne 124 ] && [ $code -ne 137 ] && grep -q "devServer solo está permitido en la JVM" "$cache/fw-native-dev.log"; then
     echo "OK    el binario nativo no abre la ventana"
   else
     echo "FALLO el binario nativo no rechazó devServer (código $code)"; status=1
