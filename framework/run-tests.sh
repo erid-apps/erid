@@ -33,8 +33,8 @@ fi
 mvn -B -ntp $mvn_offline $profile -Dmaven.repo.local="$m2" -DskipTests package > "$cache/fw-build.log" 2>&1 \
   || { grep -E "ERROR|^Error" "$cache/fw-build.log" | head -20; exit 1; }
 grep -E "Finished generating" "$cache/fw-build.log"
-cp="webview-demo/target/webview-demo-0.1.0-SNAPSHOT.jar:webview-api/target/webview-api-0.1.0-SNAPSHOT.jar"
-cp="$cp:webview-avaje/target/webview-avaje-0.1.0-SNAPSHOT.jar"
+cp="webview-demo/target/webview-demo-0.1.0-alpha.1.jar:webview-api/target/webview-api-0.1.0-alpha.1.jar"
+cp="$cp:webview-avaje/target/webview-avaje-0.1.0-alpha.1.jar"
 cp="$cp:$m2/io/avaje/webview/avaje-webview/1.0-RC1/avaje-webview-1.0-RC1.jar:$m2/org/jspecify/jspecify/1.0.1/jspecify-1.0.1.jar"
 status=0
 echo "--- Pruebas unitarias (sin ventana)"
