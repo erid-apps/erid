@@ -64,8 +64,8 @@ jobs:
 
       # Que las pruebas de salida sigan detectando el defecto: sin System.exit(0) deben fallar.
       - name: Control negativo de la salida del proceso
-        # Ubuntu manda los volcados por una tubería a apport, que no respeta "ulimit -c 0" y alarga
-        # cada aborto. Con un nombre de archivo sí se respeta y no se escribe nada.
+        # El runner manda los volcados por una tubería a systemd-coredump, que no respeta "ulimit -c 0"
+        # y alarga cada aborto. Con un nombre de archivo sí se respeta y no se escribe nada.
         run: |
           echo "core_pattern original: $(cat /proc/sys/kernel/core_pattern)"
           sudo sysctl -w kernel.core_pattern=core

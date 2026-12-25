@@ -318,9 +318,9 @@ La aplicación debe llamar a `System.exit(0)` después de `Erid.run`, **cierre q
 | Sin `System.exit(0)` | 2.54.3 (NixOS) | 2.52.6 (Ubuntu 24.04, auditoría) |
 |---|---|---|
 | Cierre con `Window.close()`, JVM | 8 de 8 abortan | falla |
-| Cierre por el usuario, JVM | 0 de 8 | 10 abortos y 2 cuelgues en 12 |
+| Cierre por el usuario, JVM | 8 de 8 abortan | 10 abortos y 2 cuelgues en 12 |
 
-En 2.52.6 el aborto sin la llamada es **muy frecuente pero intermitente**: en la segunda auditoría no salió limpia ninguna de 24, y en la cuarta salió limpia 1 de 8. Con ella todas salieron bien (24 de 24). En Native Image con 2.54.3 no se reprodujo (8 intentos por caso). Queda por resolver dentro del adaptador para que la aplicación no tenga que hacerlo.
+En 2.52.6 el aborto sin la llamada es **muy frecuente pero intermitente**: en la segunda auditoría no salió limpia ninguna de 24, y en la cuarta salió limpia 1 de 8. Con ella todas salieron bien (24 de 24). **Corrección (quinta auditoría):** antes se daba 0 de 8 al cierre por el usuario en 2.54.3; la demo emitía `welcome` justo antes de cerrar y eso ocultaba el aborto. En Native Image con 2.54.3 no se reprodujo (8 intentos por caso), con ese mismo mensaje y sin repetir después. Queda por resolver dentro del adaptador para que la aplicación no tenga que hacerlo.
 
 **Cómo se prueba:** los modos `return` y `return-user` de la autoprueba **no bastan** para detectar este fallo: dejan assets cargándose, cuyas referencias impiden la destrucción que aborta, y salen con 0 aunque falte la llamada. Para eso están `ERID_SCENARIO=exit` y `exit-user`, sin nada pendiente ni mensajes a la página justo antes de cerrar (un `emit` reciente también oculta el aborto). La CI comprueba que sin la llamada fallan (`framework/exit-control.sh`).
 

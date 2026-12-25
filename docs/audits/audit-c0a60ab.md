@@ -49,6 +49,21 @@ En NixOS con WebKitGTK 2.54.3, sin red:
 
 - `echo` con un asset lento: 1–4 ms; dos en paralelo: 1003–1004 ms. `System.exit`: 5,14–5,24 s. `SIGTERM`: 143 a los 5,19–5,22 s, con aviso.
 - 60 assets de 8 MB con `-Xmx256m`: 60 de 60, pico de 1,4–1,5 GB.
-- `exit-user` sin la mitigación también falla en 2.54.3: antes se creía que allí el cierre por el usuario no abortaba, y era el mensaje `welcome`.
+- `exit-user` sin la mitigación también falla en 2.54.3: 8 de 8 en JVM. Antes se creía que allí el cierre por el usuario no abortaba, y era el mensaje `welcome`.
 
-**Sin probar:** Ubuntu 24.04 y la CI, incluido el paso de control negativo y el orden de las señales en 2.52.6; el escenario de 80 cargas de 4 s de principio a fin (el plazo se prueba en unitarias con reloj simulado); peticiones canceladas en la misma página.
+En Ubuntu 24.04 con WebKitGTK 2.52.6 (PR #7), sin fallos:
+
+| Ejecución | Commit | Resultado |
+|---|---|---|
+| `workflow_dispatch` `51687657016` | `43c72ee` | 1258 `OK` en Native Image; job `jvm`: 711 + 120 |
+| PR `51689863543` | `e27dfbf` | Control: `134` en la primera repetición, `exit` en 27,9 s y `exit-user` en 28,9 s |
+| PR `51691103700` | `6ccf8ce` | 711 `OK`, control 2 `OK`, `mvn` 120; `exit` en 1,9 s y `exit-user` en 1,8 s |
+
+- Recargas con 8 cargas de 10 s o atascadas en 20–33 ms y tras caída en 168–222 ms, sin 503. El orden de `STARTED` no se trazó en 2.52.6: se deduce de que las páginas cargan.
+- #17 y #18 (60 de 60) pasan; `System.exit` ~5,0 s, `SIGTERM` 143 con aviso y `echo` 1–3 ms.
+
+### Lentitud del control negativo
+
+El primer paso de control tardó 517 s y 502 s: el corte era de 30 s, contaba cualquier código distinto de 0 y no lo imprimía. Aceptando solo `134` se vio que cada aborto tardaba ~28 s. El `core_pattern` del runner era `|/usr/lib/systemd/systemd-coredump %P %u %g %s %t 9223372036854775808 %h %d`, una tubería que no respeta `ulimit -c 0`. Con `kernel.core_pattern=core` y `ulimit -c 0`, cada aborto bajó a menos de 2 s y el paso de 57 s a 4 s: **hipótesis del volcado confirmada**. El job `jvm` quedó en 4 min 21 s. El corte es ahora de 90 s.
+
+**Sin probar:** el escenario de 80 cargas de 4 s de principio a fin (el plazo se prueba en unitarias con reloj simulado); peticiones canceladas en la misma página; `exit-user` sin `System.exit(0)` en Native Image.

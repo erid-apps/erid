@@ -24,4 +24,4 @@ Según la auditoría, 5 de los 7 defectos originales quedaron corregidos, el 1 e
 
 - En las dos primeras ejecuciones, con 2.52.6, la salida con `System.exit` desde `onReady`, `onCloseRequested` y un comando tardó entre 5,01 y 5,04 s (JVM y nativo), e `isClosed()` terminó el comando en bucle en 17–19 ms.
 - El modo `return-user`, añadido después, comprueba que tras el cierre por el usuario y con `System.exit(0)` el proceso sale limpio; `return` sigue cubriendo `close()`. En NixOS con 2.54.3: 1180 `OK` y 0 fallos (`sh` y `dash`).
-- **Sin probar:** `SIGTERM` con un comando en curso; que `return-user` falle si se quita `System.exit(0)` (con 2.54.3 el cierre por el usuario no aborta y el control requiere 2.52.6).
+- **Sin probar:** `SIGTERM` con un comando en curso; que `return-user` falle si se quita `System.exit(0)` (con 2.54.3 el cierre por el usuario no aborta y el control requiere 2.52.6). **Corrección de la quinta auditoría:** con 2.54.3 sí aborta; lo ocultaba un `emit` previo al cierre.
