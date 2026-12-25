@@ -21,7 +21,7 @@ for scenario in "$@"; do
   aborted=
   for attempt in $(seq 8); do
     start=$(date +%s%3N)
-    ERID_SCENARIO=$scenario ERID_SKIP_EXIT=1 timeout 30 java --enable-native-access=ALL-UNNAMED \
+    ERID_SCENARIO=$scenario ERID_SKIP_EXIT=1 timeout 90 java --enable-native-access=ALL-UNNAMED \
       -cp "$cp" dev.erid.demo.Main > "$log" 2> "$log.err"
     code=$?
     ms=$(($(date +%s%3N) - start))

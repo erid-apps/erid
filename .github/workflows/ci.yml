@@ -64,7 +64,13 @@ jobs:
 
       # Que las pruebas de salida sigan detectando el defecto: sin System.exit(0) deben fallar.
       - name: Control negativo de la salida del proceso
-        run: xvfb-run -a dbus-run-session -- framework/exit-control.sh
+        # Ubuntu manda los volcados por una tubería a apport, que no respeta "ulimit -c 0" y alarga
+        # cada aborto. Con un nombre de archivo sí se respeta y no se escribe nada.
+        run: |
+          echo "core_pattern original: $(cat /proc/sys/kernel/core_pattern)"
+          sudo sysctl -w kernel.core_pattern=core
+          ulimit -c 0
+          xvfb-run -a dbus-run-session -- framework/exit-control.sh
 
       # run-tests.sh omite la fase test de Maven: esto comprueba que "mvn test" sigue ejecutando las
       # unitarias. Mismo repositorio que el paso anterior.
