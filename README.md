@@ -1,8 +1,17 @@
+<p align="center">
+  <img src="docs/assets/erid.svg" alt="Erid" width="160" />
+</p>
+
 # Erid
 
 Framework de código abierto para aplicaciones de escritorio: lógica en **Java 25**, interfaz en **React/TypeScript** sobre el WebView del sistema, y binarios con **GraalVM Native Image**.
 
-> **Estado: experimental (v0.1 en desarrollo). Solo funciona en Linux** (probado en NixOS x86_64 con Wayland, GTK 4 y WebKitGTK 6.0). macOS y Windows son objetivos, pero no están implementados ni probados.
+> **Estado: `v0.1.0-alpha.1`, pre-release alpha.** La API todavía puede cambiar. **Solo funciona en Linux** (GTK 4 y WebKitGTK 6.0); macOS y Windows son objetivos, pero no están implementados ni probados.
+
+Probado con Java 25, GraalVM Native Image, React 19 y Vite, en x86_64:
+
+- en CI, sobre Ubuntu 24.04 (WebKitGTK 2.52.6) con Xvfb;
+- en local, sobre NixOS (WebKitGTK 2.54.3) con Wayland.
 
 ## Qué hay
 
@@ -12,9 +21,7 @@ Framework de código abierto para aplicaciones de escritorio: lógica en **Java 
 - Modo desarrollo con Vite y recarga en caliente, solo en la JVM.
 - Una sola ventana por proceso.
 
-La API todavía puede cambiar.
-
-> **Si escribes una aplicación sobre Erid:** llama a `System.exit(0)` justo después de `Erid.run(...)`. Es provisional; sin ello el proceso puede abortar o colgarse al salir, según la versión de WebKitGTK ([detalle](docs/design/webview-api.md#salida-del-proceso-provisional)).
+> **Si escribes una aplicación sobre Erid, llama a `System.exit(0)` justo después de `Erid.run(...)`.** Es obligatorio y provisional ([por qué](#cierre-y-salida-del-proceso)).
 
 | Carpeta | Contenido |
 |---|---|
@@ -23,6 +30,40 @@ La API todavía puede cambiar.
 | `vertical-slice/` | Primer prototipo y entorno de Nix que usa el framework |
 | `prototypes/` | Pruebas de concepto archivadas |
 | `PROJECT_TRUTH.md` | Investigación, evidencia y estado del proyecto |
+
+## Límites conocidos de `v0.1.0-alpha.1`
+
+El contrato completo está en [el diseño de la API](docs/design/webview-api.md).
+
+### Cierre y salida del proceso
+
+- **`System.exit(0)` tras `Erid.run(...)` es obligatorio.** Sin él, en la JVM el proceso falla al salir de forma muy frecuente, aunque no siempre: aborta con `SIGABRT` (código 134) y a veces se queda colgado. Ocurre tanto si cierra el programa como si cierra el usuario. La CI comprueba con WebKitGTK 2.52.6 que sin la llamada aborta ([`exit-control.sh`](framework/exit-control.sh)); con 2.54.3 se ha comprobado a mano. En Native Image con 2.54.3 no se reprodujo ([detalle](docs/design/webview-api.md#salida-del-proceso-provisional)).
+- Al cerrar se espera hasta 5 s a los comandos en curso, sin interrumpirlos. Si alguno sigue en marcha, se avisa en `stderr`. Con `SIGTERM` pasa lo mismo y el proceso sale con 143. A las cargas de `AssetLoader` no se las espera ([detalle](docs/design/webview-api.md#comandos-en-curso-al-cerrar)).
+
+### Caída del proceso web
+
+- La primera vez que cae `WebKitWebProcess` se recarga la página (o se navega a la inicial, si aún no había cargado).
+- Si vuelve a caer antes de 30 s, se cierra la ventana y **`Erid.run` retorna con normalidad, sin invocar `onCloseRequested`**: la aplicación no puede distinguirlo de un cierre por `close()`. Avisar de ello queda para la v0.2.
+- El estado en memoria de la página que no se haya guardado se pierde ([detalle](docs/design/webview-api.md#caída-del-proceso-web)).
+
+### Carga de assets
+
+- `AssetLoader` se ejecuta en hilos virtuales y **en paralelo**: tiene que ser seguro entre hilos. Cada cuerpo se lee entero en memoria.
+- Hay un tope interno, sin API para cambiarlo, de **8 cargas a la vez por página**. Al navegar, recargar o caer el proceso web, la página nueva tiene sus 8 huecos.
+- Una petición recibe **503** si pasan 30 s sin que se libere ningún hueco; mientras la cola avance, espera.
+- El tope acota el heap de Java, **no la memoria total**: WebKit guarda una copia nativa de cada respuesta hasta leerla. Con 60 assets de 8 MB y `-Xmx256m` se entregan los 60, con un pico de 1,4–1,6 GB en el proceso.
+- Las cargas de una página anterior no frenan a la nueva, pero si un `AssetLoader` no retorna, conserva su hilo y su memoria hasta que termine o salga el proceso.
+- **Cancelar una petición no libera su hueco.** WebKitGTK 6.0 no avisa de la cancelación (revisadas las cabeceras de 2.54.3): la carga lo ocupa hasta que termina o se cambia de página ([detalle](docs/design/webview-api.md#assetloader)).
+
+### Seguridad y permisos
+
+- Todavía **no hay permisos por comando**: la página puede invocar cualquier comando registrado. El [ADR 0002](docs/adr/0002-avaje-webview-adoption-and-upstream-strategy.md) sigue «Propuesto», con revisión el 20-01-2027.
+
+### Sin medir o sin validar
+
+- **Rendimiento:** las cifras de [`results.json`](framework/results.json) son del 23-12-2026, anteriores a la CSP, a la carga asíncrona de assets y a su tope. Se volverán a medir, junto con el umbral de memoria (PSS).
+- **Sin validar a mano:** estos pasos desde cero con Nix (sin cachés previas), el comportamiento en Wayland, la GPU y el sandbox de WebKit. Las pruebas son automáticas: la CI usa Xvfb, sin GPU, y deja el sandbox activo, pero ninguna prueba comprueba el aislamiento.
+- No hay artefactos ni binarios publicados: se compila desde el código.
 
 ## Requisitos
 
