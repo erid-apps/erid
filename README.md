@@ -69,13 +69,16 @@ El contrato completo está en [el diseño de la API](docs/design/webview-api.md)
 ## Requisitos
 
 - Linux x86_64 con sesión gráfica.
-- [Nix](https://nixos.org/download/) con `nix-command` y `flakes` activados.
+- [Nix](https://nixos.org/download/). No hace falta activar `nix-command` ni `flakes`: `vertical-slice/env.sh` los pide al llamar a Nix.
+- Git.
 
 `vertical-slice/env.sh` entra en un shell con GraalVM, Maven, Node, pnpm, GTK y WebKitGTK, y deja las cachés de Maven, pnpm y la aplicación en `vertical-slice/.cache/`. Todos los comandos se ejecutan **desde la raíz del repositorio**.
 
 ## Preparación (una vez, necesita red)
 
 ```sh
+git clone https://github.com/erid-apps/erid.git
+cd erid
 ./vertical-slice/env.sh sh -c 'cd framework/webview-demo/frontend && pnpm install --frozen-lockfile && pnpm build'
 ./vertical-slice/env.sh sh -c 'cd framework && mvn -B -Pnative package'
 ```
@@ -87,6 +90,8 @@ La primera vez se descargan las herramientas y las dependencias. La compilación
 ```sh
 ./vertical-slice/env.sh framework/webview-demo/target/erid-demo
 ```
+
+La ventana muestra solo `Erid` y `evento desde onReady`, y espera a que la cierres.
 
 ### Modo desarrollo
 
@@ -123,7 +128,11 @@ Compila y ejecuta en JVM y en Native Image (con `--jvm`, solo en la JVM) las pru
 - recarga y caída con los 8 huecos de carga ocupados, y 60 assets grandes a la vez;
 - modo desarrollo con Vite (solo en la JVM).
 
-Abre y cierra ventanas muchas veces, mata procesos web de la propia demo, usa el puerto 5179 y termina con código 0 si todo pasa. Funciona **sin red**, así que requiere haber hecho antes la preparación.
+Abre y cierra ventanas muchas veces, mata procesos web de la propia demo, usa el puerto 5179 y termina con código 0 si todo pasa. Funciona **sin red**, así que requiere haber hecho antes la preparación. Si lo lanzas antes (con `vertical-slice/.cache/` vacío), necesita `ERID_ONLINE=1`:
+
+```sh
+ERID_ONLINE=1 ./vertical-slice/env.sh framework/run-tests.sh
+```
 
 El control negativo de la salida va aparte, porque **hace abortar la demo a propósito** (el sistema puede guardar los volcados). Ejecuta las pruebas de salida sin `System.exit(0)` y falla si no abortan. Usa lo que compiló `run-tests.sh`:
 

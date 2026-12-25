@@ -27,11 +27,11 @@ export XDG_DATA_HOME="$cache/data-framework"
 rm -rf "$XDG_DATA_HOME" */target webview-demo/frontend/dev-test
 if [ $unit_only = 0 ]; then
   (cd webview-demo/frontend && pnpm install $pnpm_offline --frozen-lockfile && pnpm build) > "$cache/fw-front.log" 2>&1 \
-    || { tail -20 "$cache/fw-front.log"; exit 1; }
+    || { tail -n 20 "$cache/fw-front.log"; exit 1; }
 fi
 # -DskipTests: las unitarias se ejecutan abajo, una sola vez y con su salida a la vista.
 mvn -B -ntp $mvn_offline $profile -Dmaven.repo.local="$m2" -DskipTests package > "$cache/fw-build.log" 2>&1 \
-  || { grep -E "ERROR|^Error" "$cache/fw-build.log" | head -20; exit 1; }
+  || { grep -E "ERROR|^Error" "$cache/fw-build.log" | head -n 20; exit 1; }
 grep -E "Finished generating" "$cache/fw-build.log"
 cp="webview-demo/target/webview-demo-0.1.0-alpha.1.jar:webview-api/target/webview-api-0.1.0-alpha.1.jar"
 cp="$cp:webview-avaje/target/webview-avaje-0.1.0-alpha.1.jar"
@@ -243,7 +243,7 @@ TSX
     grep -E "^(OK|FALLO)|peticiones" "$cache/fw-jvm-dev-$host.log"
     kill $vite
   else
-    echo "FALLO Vite no arrancó"; tail -5 "$log"; status=1
+    echo "FALLO Vite no arrancó"; tail -n 5 "$log"; status=1
   fi
   wait $vite 2>/dev/null
   vite=

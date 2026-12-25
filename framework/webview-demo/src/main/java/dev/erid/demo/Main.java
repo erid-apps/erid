@@ -52,7 +52,8 @@ public final class Main {
   // Estado de las pruebas de ventana. closeChecks y titleSeen se escriben en el hilo de la ventana.
   private static final AtomicBoolean userCloseRequested = new AtomicBoolean();
   private static final AtomicInteger closeChecks = new AtomicInteger();
-  private static volatile String closePolicy = "veto";
+  // La autoprueba empieza vetando; sin ella, cerrar la ventana tiene que funcionar.
+  private static volatile String closePolicy;
   private static volatile String titleSeen = "";
   private static volatile boolean timedOut;
   private static volatile boolean lingered;
@@ -79,6 +80,7 @@ public final class Main {
   public static void main(String[] args) throws IOException {
     var ending = System.getenv("ERID_SELF_TEST");
     boolean selfTest = ending != null;
+    closePolicy = selfTest ? "veto" : "allow";
     var exitFrom = System.getenv("ERID_EXIT_FROM");
     var scenario = System.getenv("ERID_SCENARIO");
     // Dos servidores locales: uno ajeno y otro que la política permite en CONNECT e IMAGE.
