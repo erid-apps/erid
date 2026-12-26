@@ -80,6 +80,8 @@ public final class AvajeUnitChecks {
 
     equal("contentType nulo", "application/octet-stream",
         AssetRules.contentType(new Asset(null, java.io.InputStream::nullInputStream)));
+    equal("contentType en blanco", "application/octet-stream",
+        AssetRules.contentType(new Asset(" ", java.io.InputStream::nullInputStream)));
     equal("contentType dado", "text/css",
         AssetRules.contentType(new Asset("text/css", java.io.InputStream::nullInputStream)));
   }

@@ -43,6 +43,56 @@ final class Gtk {
     }
   }
 
+  /** Pone texto en el portapapeles desde fuera de la página, como otra parte del escritorio. */
+  static void setClipboard(String text) {
+    try (var arena = Arena.ofConfined()) {
+      var display = (MemorySegment) function("gdk_display_get_default",
+          FunctionDescriptor.of(ADDRESS)).invokeExact();
+      var clipboard = (MemorySegment) function("gdk_display_get_clipboard",
+          FunctionDescriptor.of(ADDRESS, ADDRESS)).invokeExact(display);
+      function("gdk_clipboard_set_text", FunctionDescriptor.ofVoid(ADDRESS, ADDRESS))
+          .invokeExact(clipboard, arena.allocateFrom(text));
+    } catch (Throwable e) {
+      throw new IllegalStateException(e);
+    }
+  }
+
+  /** Control positivo de la prueba del portapapeles: devuelve a la página el acceso de Avaje. */
+  static void allowScriptClipboard(boolean allowed) {
+    var window = window();
+    try {
+      var view = child(window);
+      var settings = (MemorySegment) webkit("webkit_web_view_get_settings",
+          FunctionDescriptor.of(ADDRESS, ADDRESS)).invokeExact(view);
+      webkit("webkit_settings_set_javascript_can_access_clipboard",
+          FunctionDescriptor.ofVoid(ADDRESS, JAVA_INT)).invokeExact(settings, allowed ? 1 : 0);
+    } catch (Throwable e) {
+      throw new IllegalStateException(e);
+    } finally {
+      release(window);
+    }
+  }
+
+  /** La orden de edición que ejecutan Ctrl+C ("Copy") y Ctrl+V ("Paste"), sin pasar por la página. */
+  static void editingCommand(String command) {
+    var window = window();
+    try (var arena = Arena.ofConfined()) {
+      var view = child(window);
+      webkit("webkit_web_view_execute_editing_command",
+          FunctionDescriptor.ofVoid(ADDRESS, ADDRESS))
+          .invokeExact(view, arena.allocateFrom(command));
+    } catch (Throwable e) {
+      throw new IllegalStateException(e);
+    } finally {
+      release(window);
+    }
+  }
+
+  private static MemorySegment child(MemorySegment window) throws Throwable {
+    return (MemorySegment) function("gtk_window_get_child",
+        FunctionDescriptor.of(ADDRESS, ADDRESS)).invokeExact(window);
+  }
+
   /** Devuelve una referencia propia: hay que soltarla o GTK no llega a destruir la ventana. */
   private static MemorySegment window() {
     try {
@@ -64,7 +114,16 @@ final class Gtk {
   }
 
   private static MethodHandle function(String name, FunctionDescriptor descriptor) {
-    var gtk = SymbolLookup.libraryLookup("libgtk-4.so.1", Arena.global());
-    return Linker.nativeLinker().downcallHandle(gtk.findOrThrow(name), descriptor);
+    return function("libgtk-4.so.1", name, descriptor);
+  }
+
+  private static MethodHandle webkit(String name, FunctionDescriptor descriptor) {
+    return function("libwebkitgtk-6.0.so.4", name, descriptor);
+  }
+
+  private static MethodHandle function(
+      String library, String name, FunctionDescriptor descriptor) {
+    var symbols = SymbolLookup.libraryLookup(library, Arena.global());
+    return Linker.nativeLinker().downcallHandle(symbols.findOrThrow(name), descriptor);
   }
 }

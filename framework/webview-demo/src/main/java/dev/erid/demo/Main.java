@@ -17,6 +17,7 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
@@ -24,6 +25,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Aplicación de prueba. Con ERID_SELF_TEST la interfaz se prueba a sí misma, informa y cierra;
@@ -37,13 +39,24 @@ import java.util.concurrent.atomic.AtomicInteger;
  * ("sigterm", "crash",
  * "early-crash", "early-crash-dev", "exit", "exit-user", "big", "reload-slow", "reload-stuck" o
  * "crash-stuck"), también sin autoprueba, prepara lo que
- * run-tests.sh comprueba desde fuera. Con ERID_DEV_SERVER carga la interfaz desde Vite;
- * la autoprueba de ese modo es "dev".
+ * run-tests.sh comprueba desde fuera; "clipboard" es una prueba a mano del portapapeles. Con
+ * ERID_DEV_SERVER carga la interfaz desde Vite; la autoprueba de ese modo es "dev".
  */
 public final class Main {
 
-  private static final Map<String, String> TYPES = Map.of(
-      "html", "text/html", "js", "text/javascript", "css", "text/css");
+  // selftest.ts busca este mismo texto.
+  private static final String CLIPBOARD_SENTINEL = "erid-centinela-portapapeles";
+  // Por extensión. El tipo lo pone la aplicación: Erid no lo deduce.
+  private static final Map<String, String> TYPES = Map.ofEntries(
+      Map.entry("html", "text/html"), Map.entry("css", "text/css"),
+      Map.entry("js", "text/javascript"), Map.entry("mjs", "text/javascript"),
+      Map.entry("json", "application/json"), Map.entry("wasm", "application/wasm"),
+      Map.entry("svg", "image/svg+xml"), Map.entry("png", "image/png"),
+      Map.entry("jpg", "image/jpeg"), Map.entry("jpeg", "image/jpeg"),
+      Map.entry("gif", "image/gif"), Map.entry("webp", "image/webp"),
+      Map.entry("ico", "image/x-icon"), Map.entry("woff", "font/woff"),
+      Map.entry("woff2", "font/woff2"), Map.entry("ttf", "font/ttf"),
+      Map.entry("otf", "font/otf"));
 
   private static final AtomicInteger foreignHits = new AtomicInteger();
   private static final AtomicInteger allowedHits = new AtomicInteger();
@@ -55,6 +68,8 @@ public final class Main {
   // La autoprueba empieza vetando; sin ella, cerrar la ventana tiene que funcionar.
   private static volatile String closePolicy;
   private static volatile String titleSeen = "";
+  // Lo que onReady debe hacer en el hilo de la ventana a petición de la autoprueba.
+  private static final AtomicReference<Runnable> uiAction = new AtomicReference<>();
   private static volatile boolean timedOut;
   private static volatile boolean lingered;
   private static volatile long reportedAt;
@@ -101,7 +116,8 @@ public final class Main {
 
     var application = Application.builder("dev.erid.demo")
         .window(new WindowConfig("Erid · demo", 720, 520, true, selfTest))
-        .assets("early-crash".equals(scenario) ? slowStart(classpath("/web")) : classpath("/web"))
+        .assets("early-crash".equals(scenario) ? slowStart(classpath("/web"))
+            : selfTest ? withTestAssets(classpath("/web")) : classpath("/web"))
         .contentSecurity(policy)
         .command("config", _ -> config)
         // framework/measure.py cronometra hasta esta línea.
@@ -141,6 +157,22 @@ public final class Main {
           if ("crash-stuck".equals(scenario)) {
             killWebProcess();
           }
+          return null;
+        })
+        // Portapapeles: la página pide la acción y luego llama a ready(), y onReady la ejecuta.
+        .command("seedClipboard", _ -> ui(() -> Gtk.setClipboard(CLIPBOARD_SENTINEL)))
+        .command("scriptClipboard",
+            call -> ui(() -> Gtk.allowScriptClipboard(call.argsJson().equals("true"))))
+        .command("editing",
+            call -> ui(() -> Gtk.editingCommand(call.argsJson().replace("\"", ""))))
+        // El evento se entrega evaluando JavaScript, que WebKit trata como un gesto del usuario.
+        .command("gesture", call -> {
+          call.window().emit("gesture", "null");
+          return null;
+        })
+        // Escenario "clipboard": deja en el terminal lo que el script consiguió leer.
+        .command("print", call -> {
+          System.out.println(call.argsJson());
           return null;
         })
         .command("echo", Command.Invocation::argsJson)
@@ -298,6 +330,10 @@ public final class Main {
             Gtk.userClose();
           }
           if (selfTest) {
+            var action = uiAction.getAndSet(null);
+            if (action != null) {
+              action.run();
+            }
             titleSeen = Gtk.title();
             if (userCloseRequested.getAndSet(false)) {
               Gtk.userClose();
@@ -382,6 +418,11 @@ public final class Main {
     System.exit(0);
   }
 
+  private static String ui(Runnable action) {
+    uiAction.set(action);
+    return null;
+  }
+
   private static boolean replacesPage(String scenario) {
     return scenario != null && (scenario.startsWith("reload-") || scenario.equals("crash-stuck"));
   }
@@ -446,6 +487,45 @@ public final class Main {
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
     }
+  }
+
+  /**
+   * Autoprueba. Delante de la interfaz mete un {@code <script>} clásico que, con la primera carga sin
+   * terminar, anota si "paste" y "copy" funcionan: no hay gesto del usuario, así que solo con acceso
+   * concedido. Y sirve bajo {@code /types/} un archivo de cada extensión, para mirar sus cabeceras.
+   */
+  private static AssetLoader withTestAssets(AssetLoader assets) {
+    return path -> {
+      if (path.equals("/clipboard-probe.js")) {
+        return Optional.of(script("window.pasteAtLoad = document.execCommand('paste');"
+            + "const t = document.body.appendChild(document.createElement('textarea'));"
+            + "t.value = 'escrito-sin-gesto'; t.select();"
+            + "window.copyAtLoad = document.execCommand('copy'); t.remove()"));
+      }
+      if (path.startsWith("/types/")) {
+        var extension = path.substring(path.lastIndexOf('.') + 1);
+        // Cada script deja su marca: el de tipo desconocido no debe llegar a ponerla.
+        var body = ("window['ran_" + extension + "'] = true").getBytes(StandardCharsets.UTF_8);
+        return Optional.of(
+            new Asset(TYPES.get(extension), () -> new ByteArrayInputStream(body)));
+      }
+      var asset = assets.load(path);
+      if (!path.equals("/index.html") || asset.isEmpty()) {
+        return asset;
+      }
+      try (var body = asset.get().body().open()) {
+        // En <body>: el script clásico se ejecuta al momento y necesita document.body.
+        var html = new String(body.readAllBytes(), StandardCharsets.UTF_8)
+            .replace("<body>", "<body><script src=\"/clipboard-probe.js\"></script>");
+        return Optional.of(new Asset("text/html",
+            () -> new ByteArrayInputStream(html.getBytes(StandardCharsets.UTF_8))));
+      }
+    };
+  }
+
+  private static Asset script(String code) {
+    return new Asset("text/javascript",
+        () -> new ByteArrayInputStream(code.getBytes(StandardCharsets.UTF_8)));
   }
 
   private static AssetLoader slowStart(AssetLoader assets) {

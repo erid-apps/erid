@@ -56,6 +56,7 @@ public final class AvajeBackend implements WebViewBackend {
         System.getLogger("erid").log(
             System.Logger.Level.WARNING, "modo desarrollo: la interfaz se carga desde " + origin);
       }
+      ScriptClipboard.block();
       view.navigate(start);
       WebProcess.watch(view.nativeWindowPointer(), window, start);
       var onShutdown = closeBeforeExit(window, loopEnded, finished);
