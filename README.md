@@ -6,7 +6,7 @@
 
 Framework de código abierto para aplicaciones de escritorio: lógica en **Java 25**, interfaz en **React/TypeScript** sobre el WebView del sistema, y binarios con **GraalVM Native Image**.
 
-> **Estado: `v0.1.0-alpha.1`, pre-release alpha.** La API todavía puede cambiar. **Solo funciona en Linux** (GTK 4 y WebKitGTK 6.0); macOS y Windows son objetivos, pero no están implementados ni probados.
+> **Estado: `v0.1.0-alpha.2`, pre-release alpha.** La API todavía puede cambiar. **Solo funciona en Linux** (GTK 4 y WebKitGTK 6.0); macOS y Windows son objetivos, pero no están implementados ni probados.
 
 Probado con Java 25, GraalVM Native Image, React 19 y Vite, en x86_64:
 
@@ -31,7 +31,7 @@ Probado con Java 25, GraalVM Native Image, React 19 y Vite, en x86_64:
 | `prototypes/` | Pruebas de concepto archivadas |
 | `PROJECT_TRUTH.md` | Investigación, evidencia y estado del proyecto |
 
-## Límites conocidos de `v0.1.0-alpha.1`
+## Límites conocidos de `v0.1.0-alpha.2`
 
 El contrato completo está en [el diseño de la API](docs/design/webview-api.md).
 
@@ -54,16 +54,20 @@ El contrato completo está en [el diseño de la API](docs/design/webview-api.md)
 - Una petición recibe **503** si pasan 30 s sin que se libere ningún hueco; mientras la cola avance, espera.
 - El tope acota el heap de Java, **no la memoria total**: WebKit guarda una copia nativa de cada respuesta hasta leerla. Con 60 assets de 8 MB y `-Xmx256m` se entregan los 60, con un pico de 1,4–1,6 GB en el proceso.
 - Las cargas de una página anterior no frenan a la nueva, pero si un `AssetLoader` no retorna, conserva su hilo y su memoria hasta que termine o salga el proceso.
+- **El tope es por página, no global.** Tras recargar o navegar, las cargas de la página anterior siguen en curso mientras la nueva usa sus 8 huecos. En la auditoría se alcanzaron 128 simultáneas con 15 recargas seguidas y cargas de 5 s.
 - **Cancelar una petición no libera su hueco.** WebKitGTK 6.0 no avisa de la cancelación (revisadas las cabeceras de 2.54.3): la carga lo ocupa hasta que termina o se cambia de página ([detalle](docs/design/webview-api.md#assetloader)).
 
 ### Seguridad y permisos
 
+- **La página no puede leer el portapapeles** (`navigator.clipboard.readText()` y `read()`, `document.execCommand("paste")`), y todavía no hay forma de permitirlo. Ctrl+C y Ctrl+V funcionan.
+- **Escribir en el portapapeles sin gesto del usuario está bloqueado, pero con gesto no**, como en un navegador. Un manejador de un evento enviado desde Java con `emit` cuenta como gesto: ahí la página puede escribir sin que el usuario haya hecho nada.
 - Todavía **no hay permisos por comando**: la página puede invocar cualquier comando registrado. El [ADR 0002](docs/adr/0002-avaje-webview-adoption-and-upstream-strategy.md) sigue «Propuesto», con revisión el 20-01-2027.
 
 ### Sin medir o sin validar
 
 - **Rendimiento:** las cifras de [`results.json`](framework/results.json) son del 23-12-2026, anteriores a la CSP, a la carga asíncrona de assets y a su tope. Se volverán a medir, junto con el umbral de memoria (PSS).
-- **Validado a mano fuera de NixOS**, en ambos casos con render por software (`llvmpipe`):
+- **Portapapeles:** lo comprueban las pruebas automáticas; el bloqueo y Ctrl+C/Ctrl+V están sin probar a mano.
+- **Validado a mano fuera de NixOS** (sobre `v0.1.0-alpha.1`), en ambos casos con render por software (`llvmpipe`):
   - Fedora 45 (Wayland, SELinux `Enforcing`, WebKitGTK 2.54.5, OpenJDK 25, sin Nix): `run-tests.sh --jvm` sin fallos y sin denegaciones de SELinux, `exit-control.sh` aborta como se espera y la demo se cierra con su botón y código 0.
   - Kali Rolling (X11): `env.sh` funciona sin definir `NIX_CONFIG`, y la demo en la JVM se cierra desde el gestor de ventanas con código 0.
 - **Sin validar a mano:** Native Image en Fedora y en Kali, `env.sh` en Fedora (bloqueado por [NixOS/nix#2374](https://github.com/NixOS/nix/issues/2374)) y una GPU real. Ninguna prueba comprueba el aislamiento del sandbox de WebKit; la CI lo deja activo y usa Xvfb, sin GPU.
@@ -106,7 +110,7 @@ Hacen falta JDK 25, Maven, Node 22, `pnpm` 11 y los paquetes `gtk4` y `webkitgtk
 ```sh
 ERID_ONLINE=1 framework/run-tests.sh --jvm
 m2=vertical-slice/.cache/m2
-cp=$(printf "%s:" framework/webview-*/target/webview-*-0.1.0-alpha.1.jar)
+cp=$(printf "%s:" framework/webview-*/target/webview-*-0.1.0-alpha.2.jar)
 cp=$cp$m2/io/avaje/webview/avaje-webview/1.0-RC1/avaje-webview-1.0-RC1.jar
 cp=$cp:$m2/org/jspecify/jspecify/1.0.1/jspecify-1.0.1.jar
 java --enable-native-access=ALL-UNNAMED -cp "$cp" dev.erid.demo.Main
@@ -127,7 +131,7 @@ En otra, la demo en la JVM apuntando a ese servidor:
 ```sh
 ./vertical-slice/env.sh sh -c '
   m2=vertical-slice/.cache/m2
-  cp=$(printf "%s:" framework/webview-*/target/webview-*-0.1.0-alpha.1.jar)
+  cp=$(printf "%s:" framework/webview-*/target/webview-*-0.1.0-alpha.2.jar)
   cp=$cp$m2/io/avaje/webview/avaje-webview/1.0-RC1/avaje-webview-1.0-RC1.jar
   cp=$cp:$m2/org/jspecify/jspecify/1.0.1/jspecify-1.0.1.jar
   ERID_DEV_SERVER=http://localhost:5173 java --enable-native-access=ALL-UNNAMED -cp "$cp" dev.erid.demo.Main
@@ -148,6 +152,8 @@ Compila y ejecuta en JVM y en Native Image (con `--jvm`, solo en la JVM) las pru
 - caída de `WebKitWebProcess`, antes y después de cargar la primera página;
 - recarga y caída con los 8 huecos de carga ocupados, y 60 assets grandes a la vez;
 - modo desarrollo con Vite (solo en la JVM).
+
+**Sustituyen el contenido del portapapeles** con textos de prueba.
 
 Abre y cierra ventanas muchas veces, mata procesos web de la propia demo, usa el puerto 5179 y termina con código 0 si todo pasa. Funciona **sin red**, así que requiere haber hecho antes la preparación. Si lo lanzas antes (con `vertical-slice/.cache/` vacío), necesita `ERID_ONLINE=1`:
 
