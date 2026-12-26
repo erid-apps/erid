@@ -47,6 +47,8 @@ async function until(condition: () => unknown) {
 
 async function firstLoad(check: Check, foreign: string, devServer: string) {
   check("la interfaz viene de Vite", location.origin === devServer, location.origin);
+  const read = await navigator.clipboard.readText().then(() => "leído", (e) => e.name);
+  check("el script no puede leer el portapapeles", read === "NotAllowedError", read);
   const violations: string[] = [];
   document.addEventListener("securitypolicyviolation", (e) => violations.push(e.effectiveDirective));
 

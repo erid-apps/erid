@@ -2,6 +2,8 @@ import { EridError, invoke, on, ready } from "../../../js/erid";
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+const SENTINEL = "erid-centinela-portapapeles";
+
 export async function selfTest(foreignUrl: string, allowedUrl: string) {
   // La página se recarga a mitad de la prueba; los resultados anteriores viajan en sessionStorage.
   const saved = sessionStorage.getItem("results");
@@ -23,6 +25,7 @@ export async function selfTest(foreignUrl: string, allowedUrl: string) {
       await robustness(check, failure);
       await sdk(check, failure);
       await slowAssets(check);
+      await clipboard(check);
       // Un comando que responde cuando la página que lo pidió ya no existe.
       void invoke("slow");
       // Y un asset que WebKit cancela al recargar, antes de que Java termine de cargarlo.
@@ -280,6 +283,90 @@ async function sdk(check: Check, failure: (command: string) => Promise<EridError
   await broken("invoke se rechaza si el envío lanza", () => {
     throw new Error("sin puente");
   });
+}
+
+/** Lo que el script consigue leer con cada vía: el texto obtenido o por qué no. */
+export async function readClipboard(): Promise<Record<string, string>> {
+  const attempt = (action: () => Promise<string>) =>
+    Promise.race([
+      action().then((text) => text, (e) => `rechazado (${e.name})`),
+      wait(1000).then(() => "sin respuesta"),
+    ]);
+  // execCommand va primero y sin esperas: así conserva el gesto del usuario si lo hay.
+  let pasted = "";
+  const area = document.body.appendChild(document.createElement("textarea"));
+  area.onpaste = (e) => (pasted = e.clipboardData?.getData("text/plain") ?? "");
+  area.focus();
+  const accepted = document.execCommand("paste");
+  const exec = pasted || area.value || `sin texto (execCommand: ${accepted})`;
+  area.remove();
+  const readText = attempt(() => navigator.clipboard.readText());
+  const read = attempt(async () => {
+    const items = await navigator.clipboard.read();
+    const texts = items
+      .filter((item) => item.types.includes("text/plain"))
+      .map((item) => item.getType("text/plain").then((blob) => blob.text()));
+    return (await Promise.all(texts)).join() || "sin texto";
+  });
+  return { execCommand: exec, readText: await readText, read: await read };
+}
+
+/** La página no puede leer el portapapeles, pero el usuario sigue pudiendo copiar y pegar. */
+async function clipboard(check: Check) {
+  /** Ejecuta en el hilo de la ventana lo que se haya pedido. */
+  const perform = async (command: string, args?: unknown) => {
+    await invoke(command, args);
+    ready();
+    await wait(200);
+  };
+  const withGesture = async () => {
+    let off = () => {};
+    const result = new Promise<Record<string, string>>((resolve) => {
+      off = on("gesture", () => resolve(readClipboard()));
+    });
+    await invoke("gesture");
+    const seen = await result;
+    off();
+    return seen;
+  };
+  const blocked = (name: string, seen: Record<string, string>) => {
+    for (const [way, text] of Object.entries(seen)) {
+      check(`portapapeles: ${way} no lee (${name})`, !text.includes(SENTINEL), text);
+    }
+  };
+
+  // Lo anota un script que Java inserta delante de la interfaz.
+  const { pasteAtLoad, copyAtLoad } = window as any;
+  check("portapapeles: sin acceso desde el primer script",
+    pasteAtLoad === false && copyAtLoad === false, `paste: ${pasteAtLoad}, copy sin gesto: ${copyAtLoad}`);
+  await perform("seedClipboard");
+  blocked("sin gesto", await readClipboard());
+  blocked("con gesto", await withGesture());
+
+  // Control positivo: si con el acceso devuelto no se lee el centinela, lo anterior no prueba nada.
+  await perform("scriptClipboard", true);
+  const open = await withGesture();
+  for (const [way, text] of Object.entries(open)) {
+    check(`portapapeles: control, ${way} lee con el acceso devuelto`, text === SENTINEL, text);
+  }
+  await perform("scriptClipboard", false);
+  blocked("con el acceso retirado", await withGesture());
+
+  // Las órdenes de Ctrl+V y Ctrl+C.
+  const field = () => document.body.appendChild(document.createElement("input"));
+  const from = field();
+  from.focus();
+  await perform("editing", "Paste");
+  check("portapapeles: pegar en un input sigue funcionando", from.value === SENTINEL, from.value);
+  from.value = "copiado-en-un-input";
+  from.select();
+  await perform("editing", "Copy");
+  const to = field();
+  to.focus();
+  await perform("editing", "Paste");
+  check("portapapeles: copiar y pegar entre inputs", to.value === "copiado-en-un-input", to.value);
+  from.remove();
+  to.remove();
 }
 
 /** Un AssetLoader lento no puede detener la ventana ni a los demás assets. */

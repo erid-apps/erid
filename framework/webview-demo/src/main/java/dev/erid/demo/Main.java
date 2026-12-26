@@ -17,6 +17,7 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.net.URL;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
@@ -24,6 +25,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Aplicación de prueba. Con ERID_SELF_TEST la interfaz se prueba a sí misma, informa y cierra;
@@ -37,11 +39,13 @@ import java.util.concurrent.atomic.AtomicInteger;
  * ("sigterm", "crash",
  * "early-crash", "early-crash-dev", "exit", "exit-user", "big", "reload-slow", "reload-stuck" o
  * "crash-stuck"), también sin autoprueba, prepara lo que
- * run-tests.sh comprueba desde fuera. Con ERID_DEV_SERVER carga la interfaz desde Vite;
- * la autoprueba de ese modo es "dev".
+ * run-tests.sh comprueba desde fuera; "clipboard" es una prueba a mano del portapapeles. Con
+ * ERID_DEV_SERVER carga la interfaz desde Vite; la autoprueba de ese modo es "dev".
  */
 public final class Main {
 
+  // selftest.ts busca este mismo texto.
+  private static final String CLIPBOARD_SENTINEL = "erid-centinela-portapapeles";
   private static final Map<String, String> TYPES = Map.of(
       "html", "text/html", "js", "text/javascript", "css", "text/css");
 
@@ -55,6 +59,8 @@ public final class Main {
   // La autoprueba empieza vetando; sin ella, cerrar la ventana tiene que funcionar.
   private static volatile String closePolicy;
   private static volatile String titleSeen = "";
+  // Lo que onReady debe hacer en el hilo de la ventana a petición de la autoprueba.
+  private static final AtomicReference<Runnable> uiAction = new AtomicReference<>();
   private static volatile boolean timedOut;
   private static volatile boolean lingered;
   private static volatile long reportedAt;
@@ -101,7 +107,8 @@ public final class Main {
 
     var application = Application.builder("dev.erid.demo")
         .window(new WindowConfig("Erid · demo", 720, 520, true, selfTest))
-        .assets("early-crash".equals(scenario) ? slowStart(classpath("/web")) : classpath("/web"))
+        .assets("early-crash".equals(scenario) ? slowStart(classpath("/web"))
+            : selfTest ? withClipboardProbe(classpath("/web")) : classpath("/web"))
         .contentSecurity(policy)
         .command("config", _ -> config)
         // framework/measure.py cronometra hasta esta línea.
@@ -141,6 +148,22 @@ public final class Main {
           if ("crash-stuck".equals(scenario)) {
             killWebProcess();
           }
+          return null;
+        })
+        // Portapapeles: la página pide la acción y luego llama a ready(), y onReady la ejecuta.
+        .command("seedClipboard", _ -> ui(() -> Gtk.setClipboard(CLIPBOARD_SENTINEL)))
+        .command("scriptClipboard",
+            call -> ui(() -> Gtk.allowScriptClipboard(call.argsJson().equals("true"))))
+        .command("editing",
+            call -> ui(() -> Gtk.editingCommand(call.argsJson().replace("\"", ""))))
+        // El evento se entrega evaluando JavaScript, que WebKit trata como un gesto del usuario.
+        .command("gesture", call -> {
+          call.window().emit("gesture", "null");
+          return null;
+        })
+        // Escenario "clipboard": deja en el terminal lo que el script consiguió leer.
+        .command("print", call -> {
+          System.out.println(call.argsJson());
           return null;
         })
         .command("echo", Command.Invocation::argsJson)
@@ -298,6 +321,10 @@ public final class Main {
             Gtk.userClose();
           }
           if (selfTest) {
+            var action = uiAction.getAndSet(null);
+            if (action != null) {
+              action.run();
+            }
             titleSeen = Gtk.title();
             if (userCloseRequested.getAndSet(false)) {
               Gtk.userClose();
@@ -382,6 +409,11 @@ public final class Main {
     System.exit(0);
   }
 
+  private static String ui(Runnable action) {
+    uiAction.set(action);
+    return null;
+  }
+
   private static boolean replacesPage(String scenario) {
     return scenario != null && (scenario.startsWith("reload-") || scenario.equals("crash-stuck"));
   }
@@ -446,6 +478,37 @@ public final class Main {
     } catch (InterruptedException e) {
       Thread.currentThread().interrupt();
     }
+  }
+
+  /**
+   * Autoprueba: un script que corre antes que la interfaz, con la primera carga sin terminar, y
+   * anota si "paste" y "copy" funcionan. No hay gesto del usuario, así que solo con acceso concedido.
+   * Es un módulo porque erid:// no envía la cabecera Content-Type que exige un script clásico.
+   */
+  private static AssetLoader withClipboardProbe(AssetLoader assets) {
+    return path -> {
+      if (path.equals("/clipboard-probe.js")) {
+        return Optional.of(script("window.pasteAtLoad = document.execCommand('paste');"
+            + "const t = document.body.appendChild(document.createElement('textarea'));"
+            + "t.value = 'escrito-sin-gesto'; t.select();"
+            + "window.copyAtLoad = document.execCommand('copy'); t.remove()"));
+      }
+      var asset = assets.load(path);
+      if (!path.equals("/index.html") || asset.isEmpty()) {
+        return asset;
+      }
+      try (var body = asset.get().body().open()) {
+        var html = new String(body.readAllBytes(), StandardCharsets.UTF_8)
+            .replace("<head>", "<head><script type=\"module\" src=\"/clipboard-probe.js\"></script>");
+        return Optional.of(new Asset("text/html",
+            () -> new ByteArrayInputStream(html.getBytes(StandardCharsets.UTF_8))));
+      }
+    };
+  }
+
+  private static Asset script(String code) {
+    return new Asset("text/javascript",
+        () -> new ByteArrayInputStream(code.getBytes(StandardCharsets.UTF_8)));
   }
 
   private static AssetLoader slowStart(AssetLoader assets) {
