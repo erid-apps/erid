@@ -25,6 +25,7 @@ export async function selfTest(foreignUrl: string, allowedUrl: string) {
       await robustness(check, failure);
       await sdk(check, failure);
       await slowAssets(check);
+      await contentTypes(check);
       await clipboard(check);
       // Un comando que responde cuando la página que lo pidió ya no existe.
       void invoke("slow");
@@ -283,6 +284,44 @@ async function sdk(check: Check, failure: (command: string) => Promise<EridError
   await broken("invoke se rechaza si el envío lanza", () => {
     throw new Error("sin puente");
   });
+}
+
+/** Cada respuesta lleva su Content-Type con nosniff, y un script clásico se ejecuta. */
+async function contentTypes(check: Check) {
+  const expected = {
+    html: "text/html", css: "text/css", js: "text/javascript", mjs: "text/javascript",
+    json: "application/json", wasm: "application/wasm", svg: "image/svg+xml", png: "image/png",
+    jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp",
+    ico: "image/x-icon", woff: "font/woff", woff2: "font/woff2", ttf: "font/ttf", otf: "font/otf",
+    desconocida: "application/octet-stream",
+  };
+  const wrong: string[] = [];
+  for (const [extension, type] of Object.entries(expected)) {
+    const { headers } = await fetch(`types/x.${extension}`);
+    const seen = headers.get("content-type");
+    if (seen !== type || headers.get("x-content-type-options") !== "nosniff") {
+      wrong.push(`${extension}: ${seen}`);
+    }
+  }
+  check("Content-Type de cada extensión, con nosniff", wrong.length === 0,
+    wrong.join() || `${Object.keys(expected).length} extensiones`);
+
+  // Sin type="module": WebKit decide por la cabecera si lo ejecuta.
+  const run = (extension: string) =>
+    new Promise<string>((resolve) => {
+      const element = document.createElement("script");
+      const done = () => {
+        element.remove();
+        resolve((window as any)[`ran_${extension}`] ? "ejecutado" : "no ejecutado");
+      };
+      element.onload = element.onerror = done;
+      element.src = `types/x.${extension}`;
+      document.body.append(element);
+    });
+  const classic = await run("js");
+  check("un <script> clásico se ejecuta", classic === "ejecutado", classic);
+  const unknown = await run("desconocida");
+  check("nosniff: no se ejecuta un script de tipo desconocido", unknown === "no ejecutado", unknown);
 }
 
 /** Lo que el script consigue leer con cada vía: el texto obtenido o por qué no. */

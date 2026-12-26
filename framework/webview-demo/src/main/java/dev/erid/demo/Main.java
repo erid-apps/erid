@@ -46,8 +46,17 @@ public final class Main {
 
   // selftest.ts busca este mismo texto.
   private static final String CLIPBOARD_SENTINEL = "erid-centinela-portapapeles";
-  private static final Map<String, String> TYPES = Map.of(
-      "html", "text/html", "js", "text/javascript", "css", "text/css");
+  // Por extensión. El tipo lo pone la aplicación: Erid no lo deduce.
+  private static final Map<String, String> TYPES = Map.ofEntries(
+      Map.entry("html", "text/html"), Map.entry("css", "text/css"),
+      Map.entry("js", "text/javascript"), Map.entry("mjs", "text/javascript"),
+      Map.entry("json", "application/json"), Map.entry("wasm", "application/wasm"),
+      Map.entry("svg", "image/svg+xml"), Map.entry("png", "image/png"),
+      Map.entry("jpg", "image/jpeg"), Map.entry("jpeg", "image/jpeg"),
+      Map.entry("gif", "image/gif"), Map.entry("webp", "image/webp"),
+      Map.entry("ico", "image/x-icon"), Map.entry("woff", "font/woff"),
+      Map.entry("woff2", "font/woff2"), Map.entry("ttf", "font/ttf"),
+      Map.entry("otf", "font/otf"));
 
   private static final AtomicInteger foreignHits = new AtomicInteger();
   private static final AtomicInteger allowedHits = new AtomicInteger();
@@ -108,7 +117,7 @@ public final class Main {
     var application = Application.builder("dev.erid.demo")
         .window(new WindowConfig("Erid · demo", 720, 520, true, selfTest))
         .assets("early-crash".equals(scenario) ? slowStart(classpath("/web"))
-            : selfTest ? withClipboardProbe(classpath("/web")) : classpath("/web"))
+            : selfTest ? withTestAssets(classpath("/web")) : classpath("/web"))
         .contentSecurity(policy)
         .command("config", _ -> config)
         // framework/measure.py cronometra hasta esta línea.
@@ -481,11 +490,11 @@ public final class Main {
   }
 
   /**
-   * Autoprueba: un script que corre antes que la interfaz, con la primera carga sin terminar, y
-   * anota si "paste" y "copy" funcionan. No hay gesto del usuario, así que solo con acceso concedido.
-   * Es un módulo porque erid:// no envía la cabecera Content-Type que exige un script clásico.
+   * Autoprueba. Delante de la interfaz mete un {@code <script>} clásico que, con la primera carga sin
+   * terminar, anota si "paste" y "copy" funcionan: no hay gesto del usuario, así que solo con acceso
+   * concedido. Y sirve bajo {@code /types/} un archivo de cada extensión, para mirar sus cabeceras.
    */
-  private static AssetLoader withClipboardProbe(AssetLoader assets) {
+  private static AssetLoader withTestAssets(AssetLoader assets) {
     return path -> {
       if (path.equals("/clipboard-probe.js")) {
         return Optional.of(script("window.pasteAtLoad = document.execCommand('paste');"
@@ -493,13 +502,21 @@ public final class Main {
             + "t.value = 'escrito-sin-gesto'; t.select();"
             + "window.copyAtLoad = document.execCommand('copy'); t.remove()"));
       }
+      if (path.startsWith("/types/")) {
+        var extension = path.substring(path.lastIndexOf('.') + 1);
+        // Cada script deja su marca: el de tipo desconocido no debe llegar a ponerla.
+        var body = ("window['ran_" + extension + "'] = true").getBytes(StandardCharsets.UTF_8);
+        return Optional.of(
+            new Asset(TYPES.get(extension), () -> new ByteArrayInputStream(body)));
+      }
       var asset = assets.load(path);
       if (!path.equals("/index.html") || asset.isEmpty()) {
         return asset;
       }
       try (var body = asset.get().body().open()) {
+        // En <body>: el script clásico se ejecuta al momento y necesita document.body.
         var html = new String(body.readAllBytes(), StandardCharsets.UTF_8)
-            .replace("<head>", "<head><script type=\"module\" src=\"/clipboard-probe.js\"></script>");
+            .replace("<body>", "<body><script src=\"/clipboard-probe.js\"></script>");
         return Optional.of(new Asset("text/html",
             () -> new ByteArrayInputStream(html.getBytes(StandardCharsets.UTF_8))));
       }

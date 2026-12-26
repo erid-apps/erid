@@ -12,7 +12,7 @@ final class AssetRules {
 
   static String contentType(Asset asset) {
     var type = asset.contentType();
-    return type == null ? "application/octet-stream" : type;
+    return type == null || type.isBlank() ? "application/octet-stream" : type;
   }
 
   /**

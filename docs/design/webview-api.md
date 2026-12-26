@@ -213,6 +213,8 @@ public record Asset(String contentType, Body body) {
 }
 ```
 
+`contentType` lo pone la aplicación: Erid no lo deduce de la extensión, y si es nulo o está en blanco usa `application/octet-stream`. Se envía como cabecera `Content-Type` junto con `nosniff`, así que un script o una hoja de estilos con un tipo que no le corresponde no se ejecuta ni se aplica.
+
 ### `Command`
 
 ```java

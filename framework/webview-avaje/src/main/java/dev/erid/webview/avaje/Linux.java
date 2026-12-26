@@ -251,6 +251,9 @@ final class Linux {
       var headers = (MemorySegment) HEADERS_NEW.invokeExact(SOUP_MESSAGE_HEADERS_RESPONSE);
       header(arena, headers, "Content-Security-Policy", contentSecurityPolicy);
       header(arena, headers, "X-Content-Type-Options", "nosniff");
+      // Además de SET_TYPE: con nosniff, WebKit mira el tipo de un <script> clásico en la cabecera
+      // (el de un módulo, en el de la respuesta). Sin ella no se ejecuta.
+      header(arena, headers, "Content-Type", type);
       SET_HEADERS.invokeExact(response, headers);
       FINISH.invokeExact(request, response);
       UNREF.invokeExact(response);

@@ -383,10 +383,11 @@ Implementa el diseño aprobado en [`docs/design/webview-api.md`](docs/design/web
 - **#24 (privacidad, medio):** Avaje activa `javascript-can-access-clipboard` y la página podía leer el portapapeles, también sin gesto del usuario (`execCommand("paste")`; reproducido aquí). **Decisión aprobada:** bloquearlo siempre en `alpha.2`, sin API nueva; el permiso opcional llegará con los permisos por comando. Se desactiva antes de la primera carga. Escribir sin gesto queda también bloqueado; con gesto, incluido un manejador de eventos de Java, sigue permitido. Ctrl+C y Ctrl+V no probados a mano.
 - **#25 (menor):** el tope de 8 cargas es por página, sin tope global entre recargas rápidas (128 simultáneas en la auditoría). **Decisión aprobada:** no cambiarlo ahora, para no reintroducir el #21; documentado en el README.
 - **#26 (menor):** versión y metadatos. Se sube a `0.1.0-alpha.2`, se declara Apache-2.0 en `framework/pom.xml` y los scripts leen la versión de ahí.
+- **Encontrado al probar el #24, corregido en el mismo PR:** los `<script>` clásicos (sin `type="module"`) no se ejecutaban en `erid://`. Las respuestas fijaban el tipo en WebKit, que basta para los módulos, pero no enviaban la cabecera `Content-Type`, que es lo que mira con `nosniff` para un script clásico.
+- **Sin cambios en `alpha.2`:** según la documentación de WebKitGTK, el bloqueo del puntero se concede por defecto (los demás permisos revisados se deniegan); Erid no conecta `permission-request`. No probado.
 
 **Pendiente:**
 
-- Los `<script>` clásicos (sin `type="module"`) no se ejecutan en `erid://`: las respuestas llevan `nosniff` sin cabecera `Content-Type`. Encontrado al probar el #24, sin corregir.
 - Resolver la salida del proceso dentro del adaptador.
 - Avisar a la aplicación de un cierre por caída del proceso web (v0.2).
 - Probar los pasos del README desde cero con Nix.
@@ -3041,6 +3042,6 @@ La primera meta no es implementar todo Tauri. Es demostrar una aplicación React
 | 24-12-2026 | Se registran en 3.8 la cuarta auditoría (`cc721e1`) y sus correcciones: tope de cargas, caída antes de la primera página y escenarios de salida. | Sin cambios de decisión |
 | 24-12-2026 | Se registran en 3.8 la quinta auditoría (`c0a60ab`) y sus correcciones: tope de cargas por página y control negativo de la salida. | Sin cambios de decisión |
 | 25-12-2026 | Se registra en 3.8 el corte `v0.1.0-alpha.1` preparado en el PR #10, con la validación en CI, NixOS, Fedora 45 y Kali Rolling, y lo que queda sin probar. | Sin cambios de decisión; sin tag ni release |
-| 25-12-2026 | Se registra en 3.8 la sexta auditoría (`c826b1b`), las decisiones sobre #24 y #25 y el defecto de los scripts clásicos. `v0.1.0-alpha.2` en preparación. | #24 y #25: **decisión aprobada** |
+| 25-12-2026 | Se registra en 3.8 la sexta auditoría (`c826b1b`), las decisiones sobre #24 y #25 y el defecto de los scripts clásicos, corregido en el mismo PR. `v0.1.0-alpha.2` en preparación. | #24 y #25: **decisión aprobada** |
 
 **Regla de mantenimiento:** cada cambio de alcance, decisión aprobada, propuesta relevante o evidencia que modifique el diseño debe registrarse aquí y en la sección correspondiente. Mantener explícita la diferencia entre confirmado, propuesto, por validar y pendiente de decisión.
