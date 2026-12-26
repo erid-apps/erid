@@ -378,13 +378,22 @@ Implementa el diseño aprobado en [`docs/design/webview-api.md`](docs/design/web
 - Kali Rolling (X11, `llvmpipe`): sobre `401b8d5`, 120 unitarias y 583 `OK` sin fallos en JVM (`Sandboxed.WebProcess` activo), y `exit-control.sh` reprodujo un cuelgue inmune a `SIGTERM` (48 min 46 s) y el aborto `134` (3061 y 3242 ms). Sobre `437049b`, `env.sh` funciona sin `NIX_CONFIG` y el cierre interactivo da código 0; no se envió `WM_DELETE_WINDOW` de forma explícita. Sin probar Native Image.
 - Límite menor: en X11, si la ventana se destruye desde fuera (`XDestroyWindow`, `xdotool windowclose`), la JVM sigue viva hasta `SIGTERM` (143), con avisos `gtk_native_unrealize` y `verify_priv_unrealized`.
 
-**Sexta auditoría** (25-12-2026, sobre `v0.1.0-alpha.1`, `c826b1b`); correcciones para `v0.1.0-alpha.2` en la rama `fix/alpha-2-clipboard`:
+**Sexta auditoría** (25-12-2026, sobre `v0.1.0-alpha.1`, `c826b1b`); correcciones publicadas en `v0.1.0-alpha.2` (PR #11):
 
-- **#24 (privacidad, medio):** Avaje activa `javascript-can-access-clipboard` y la página podía leer el portapapeles, también sin gesto del usuario (`execCommand("paste")`; reproducido aquí). **Decisión aprobada:** bloquearlo siempre en `alpha.2`, sin API nueva; el permiso opcional llegará con los permisos por comando. Se desactiva antes de la primera carga. Escribir sin gesto queda también bloqueado; con gesto, incluido un manejador de eventos de Java, sigue permitido. Ctrl+C y Ctrl+V no probados a mano.
+- **#24 (privacidad, medio):** Avaje activa `javascript-can-access-clipboard` y la página podía leer el portapapeles, también sin gesto del usuario (`execCommand("paste")`; reproducido aquí). **Decisión aprobada:** bloquearlo siempre en `alpha.2`, sin API nueva; el permiso opcional llegará con los permisos por comando. Se desactiva antes de la primera carga. Escribir sin gesto queda también bloqueado; con gesto, incluido un manejador de eventos de Java, sigue permitido. Validación a mano posterior en el corte `v0.1.0-alpha.2`, abajo.
 - **#25 (menor):** el tope de 8 cargas es por página, sin tope global entre recargas rápidas (128 simultáneas en la auditoría). **Decisión aprobada:** no cambiarlo ahora, para no reintroducir el #21; documentado en el README.
 - **#26 (menor):** versión y metadatos. Se sube a `0.1.0-alpha.2`, se declara Apache-2.0 en `framework/pom.xml` y los scripts leen la versión de ahí.
 - **Encontrado al probar el #24, corregido en el mismo PR:** los `<script>` clásicos (sin `type="module"`) no se ejecutaban en `erid://`. Las respuestas fijaban el tipo en WebKit, que basta para los módulos, pero no enviaban la cabecera `Content-Type`, que es lo que mira con `nosniff` para un script clásico.
 - **Sin cambios en `alpha.2`:** según la documentación de WebKitGTK, el bloqueo del puntero se concede por defecto (los demás permisos revisados se deniegan); Erid no conecta `permission-request`. No probado.
+
+**Corte `v0.1.0-alpha.2`** (26-12-2026): PR #11 fusionado en `main` (`b8a5759`), tag anotado y firmado y Pre-release en GitHub, sin binarios. En las notas de `v0.1.0-alpha.1` se añadió al principio que queda reemplazada por el fallo del portapapeles (#24); su tag no se movió.
+
+- CI de `main` sobre `b8a5759` (run `51922360256`): JVM 963 `OK` y Native Image 1513 `OK`, 0 fallos.
+- Fedora 45 sobre `296bd49` (Wayland, SELinux `Enforcing`, sin Nix, `webkitgtk6.0-2.54.5`, `gtk4-4.24.2`): `run-tests.sh --jvm` 711 `OK` y 0 fallos en `fw-jvm-*.log`; `ERID_SCENARIO=clipboard` rechazó las tres lecturas al cargar y con un clic; Ctrl+C y Ctrl+V, también hacia fuera de la demo; cierre con × con código 0; `ausearch` sin denegaciones AVC.
+- Kali Linux sobre `296bd49` (X11, con Nix): `run-tests.sh --jvm` en solitario 711 `OK` y 0 fallos; el mismo bloqueo en las tres lecturas; Ctrl+C y Ctrl+V; cierre con código 0. WebKitGTK 2.54.3, el del devShell de Nix.
+- La escritura sin gesto se comprobó con las pruebas automáticas, no a mano: el escenario manual solo prueba lecturas.
+- **Las pruebas usan el portapapeles del sistema:** una corrida de Kali simultánea con la de Fedora falló en `return` y `stuck`, al cruzarse los textos de prueba a través de `spice-vdagent`, que comparte el portapapeles entre las máquinas virtuales.
+- Sin probar: el menú contextual «Pegar», el bloqueo del puntero, Native Image en Fedora y Kali, `env.sh` en Fedora (`NixOS/nix#2374`) y una GPU real.
 
 **Pendiente:**
 
@@ -3043,5 +3052,6 @@ La primera meta no es implementar todo Tauri. Es demostrar una aplicación React
 | 24-12-2026 | Se registran en 3.8 la quinta auditoría (`c0a60ab`) y sus correcciones: tope de cargas por página y control negativo de la salida. | Sin cambios de decisión |
 | 25-12-2026 | Se registra en 3.8 el corte `v0.1.0-alpha.1` preparado en el PR #10, con la validación en CI, NixOS, Fedora 45 y Kali Rolling, y lo que queda sin probar. | Sin cambios de decisión; sin tag ni release |
 | 25-12-2026 | Se registra en 3.8 la sexta auditoría (`c826b1b`), las decisiones sobre #24 y #25 y el defecto de los scripts clásicos, corregido en el mismo PR. `v0.1.0-alpha.2` en preparación. | #24 y #25: **decisión aprobada** |
+| 26-12-2026 | Se registra en 3.8 el corte efectivo de `v0.1.0-alpha.2`, su validación en Fedora 45 y Kali y el aviso en `v0.1.0-alpha.1`. | Sin cambios de decisión |
 
 **Regla de mantenimiento:** cada cambio de alcance, decisión aprobada, propuesta relevante o evidencia que modifique el diseño debe registrarse aquí y en la sección correspondiente. Mantener explícita la diferencia entre confirmado, propuesto, por validar y pendiente de decisión.

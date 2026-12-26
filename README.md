@@ -67,11 +67,13 @@ El contrato completo está en [el diseño de la API](docs/design/webview-api.md)
 ### Sin medir o sin validar
 
 - **Rendimiento:** las cifras de [`results.json`](framework/results.json) son del 23-12-2026, anteriores a la CSP, a la carga asíncrona de assets y a su tope. Se volverán a medir, junto con el umbral de memoria (PSS).
-- **Portapapeles:** lo comprueban las pruebas automáticas; el bloqueo y Ctrl+C/Ctrl+V están sin probar a mano.
+- **Validado en `v0.1.0-alpha.2`** en Fedora 45 (Wayland, SELinux `Enforcing`, sin Nix) y Kali Linux (X11, con Nix):
+  - A mano, con `ERID_SCENARIO=clipboard`: el script no pudo leer lo copiado en otra aplicación, ni al cargar ni con un clic; Ctrl+C y Ctrl+V funcionan; la demo se cierra con código 0.
+  - Con las pruebas automáticas (`run-tests.sh --jvm`, sin fallos): además de la lectura, que `execCommand("copy")` sin gesto queda bloqueado. La escritura no se probó a mano.
 - **Validado a mano fuera de NixOS** (sobre `v0.1.0-alpha.1`), en ambos casos con render por software (`llvmpipe`):
   - Fedora 45 (Wayland, SELinux `Enforcing`, WebKitGTK 2.54.5, OpenJDK 25, sin Nix): `run-tests.sh --jvm` sin fallos y sin denegaciones de SELinux, `exit-control.sh` aborta como se espera y la demo se cierra con su botón y código 0.
   - Kali Rolling (X11): `env.sh` funciona sin definir `NIX_CONFIG`, y la demo en la JVM se cierra desde el gestor de ventanas con código 0.
-- **Sin validar a mano:** Native Image en Fedora y en Kali, `env.sh` en Fedora (bloqueado por [NixOS/nix#2374](https://github.com/NixOS/nix/issues/2374)) y una GPU real. Ninguna prueba comprueba el aislamiento del sandbox de WebKit; la CI lo deja activo y usa Xvfb, sin GPU.
+- **Sin validar a mano:** el menú contextual «Pegar», el bloqueo del puntero, Native Image en Fedora y en Kali, `env.sh` en Fedora (bloqueado por [NixOS/nix#2374](https://github.com/NixOS/nix/issues/2374)) y una GPU real. Ninguna prueba comprueba el aislamiento del sandbox de WebKit; la CI lo deja activo y usa Xvfb, sin GPU.
 - No hay artefactos ni binarios publicados: se compila desde el código.
 - **El binario nativo compilado en el `devShell` de Nix no es portable:** su intérprete y su `RUNPATH` apuntan a `/nix/store`, y GTK y WebKitGTK solo se encuentran dentro del shell. El empaquetado está pendiente.
 
@@ -154,7 +156,7 @@ Compila y ejecuta en JVM y en Native Image (con `--jvm`, solo en la JVM) las pru
 - recarga y caída con los 8 huecos de carga ocupados, y 60 assets grandes a la vez;
 - modo desarrollo con Vite (solo en la JVM).
 
-**Sustituyen el contenido del portapapeles** con textos de prueba.
+**Sustituyen el contenido del portapapeles** con textos de prueba. No las corras a la vez en máquinas virtuales o sesiones que lo compartan (p. ej. con `spice-vdagent`): se pisan y fallan.
 
 Abre y cierra ventanas muchas veces, mata procesos web de la propia demo, usa el puerto 5179 y termina con código 0 si todo pasa. Funciona **sin red**, así que requiere haber hecho antes la preparación. Si lo lanzas antes (con `vertical-slice/.cache/` vacío), necesita `ERID_ONLINE=1`:
 
