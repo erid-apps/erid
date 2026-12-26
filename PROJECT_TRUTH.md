@@ -390,7 +390,7 @@ Implementa el diseño aprobado en [`docs/design/webview-api.md`](docs/design/web
 
 - CI de `main` sobre `b8a5759` (run `51922360256`): JVM 963 `OK` y Native Image 1513 `OK`, 0 fallos.
 - Fedora 45 sobre `296bd49` (Wayland, SELinux `Enforcing`, sin Nix, `webkitgtk6.0-2.54.5`, `gtk4-4.24.2`): `run-tests.sh --jvm` 711 `OK` y 0 fallos en `fw-jvm-*.log`; `ERID_SCENARIO=clipboard` rechazó las tres lecturas al cargar y con un clic; Ctrl+C y Ctrl+V, también hacia fuera de la demo; cierre con × con código 0; `ausearch` sin denegaciones AVC.
-- Kali Linux sobre `296bd49` (X11, con Nix): `run-tests.sh --jvm` en solitario 711 `OK` y 0 fallos; el mismo bloqueo en las tres lecturas; Ctrl+C y Ctrl+V; cierre con código 0. Se anotó `webkitgtk6.0` 2.54.4, pero el devShell fija 2.54.3: **por confirmar** cuál usó la corrida.
+- Kali Linux sobre `296bd49` (X11, con Nix): `run-tests.sh --jvm` en solitario 711 `OK` y 0 fallos; el mismo bloqueo en las tres lecturas; Ctrl+C y Ctrl+V; cierre con código 0. WebKitGTK 2.54.3, el del devShell de Nix.
 - La escritura sin gesto se comprobó con las pruebas automáticas, no a mano: el escenario manual solo prueba lecturas.
 - **Las pruebas usan el portapapeles del sistema:** una corrida de Kali simultánea con la de Fedora falló en `return` y `stuck`, al cruzarse los textos de prueba a través de `spice-vdagent`, que comparte el portapapeles entre las máquinas virtuales.
 - Sin probar: el menú contextual «Pegar», el bloqueo del puntero, Native Image en Fedora y Kali, `env.sh` en Fedora (`NixOS/nix#2374`) y una GPU real.
