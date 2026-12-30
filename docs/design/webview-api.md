@@ -277,7 +277,7 @@ export function ready(): void; // llamar después de registrar los on(...)
 - Antes de llamar a `AssetLoader`, el backend valida la ruta. La validación no se delega a la aplicación.
 - Se bloquea la navegación fuera del origen propio: el puente no debe quedar al alcance de páginas ajenas.
 - Los datos viajan a JavaScript como cadena escapada y se leen con `JSON.parse`; nunca se concatenan como código.
-- Códigos reservados: `unknown_command` e `internal`.
+- Códigos reservados: `unknown_command` e `internal`. [ADR 0003](../adr/0003-scoped-permissions.md) añade `permission_denied` para la primera capacidad (aprobado, sin implementar).
 - Los eventos emitidos antes de `ready()` se guardan y se entregan al llamarlo.
 - Las respuestas que lleguen con la ventana cerrada se descartan.
 
@@ -306,7 +306,9 @@ Código en `framework/` (`webview-api`, `webview-avaje`, `webview-demo`, SDK en 
 
 ## Fuera de la v0.1
 
-Rangos HTTP, varias ventanas, menús, diálogos, cancelación y plazos de comandos, y permisos por comando.
+Rangos HTTP, varias ventanas, menús, diálogos, cancelación y plazos de comandos, y ACL por varias ventanas o varios orígenes.
+
+Los permisos acotados de `alpha.3` están en [ADR 0003](../adr/0003-scoped-permissions.md): aprobados, todavía sin implementar.
 
 ## Sin probar
 
