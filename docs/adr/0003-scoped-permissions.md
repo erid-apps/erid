@@ -18,7 +18,7 @@ Este ADR describe lo que se va a construir. Hasta que entren los PR de «Entrega
 
 **Se pretende bloquear:**
 
-- Comandos no registrados y capacidades nativas no habilitadas.
+- Comandos no registrados y, desde el PR 4, capacidades nativas no habilitadas.
 - Solicitudes de permiso de WebKit (puntero, cámara, micrófono y demás).
 - Mensajes mal formados.
 - Invocaciones, respuestas y eventos cuando el documento principal no es del origen de la aplicación (defensa adicional).
@@ -35,7 +35,9 @@ Este ADR describe lo que se va a construir. Hasta que entren los PR de «Entrega
 
 ### 1. Alcance
 
-En `alpha.3`: validación y parser estrictos, contrato de errores y logs, política de capacidades (`Permissions`), solicitudes de permiso de WebKit denegadas y comprobación de la URI principal.
+En `alpha.3`: validación y parser estrictos, reserva del prefijo `erid:`, contrato de errores y logs, solicitudes de permiso de WebKit denegadas y comprobación de la URI principal.
+
+La API de capacidades (`Permissions`, `Capability` y `Builder.permissions(...)`) llega en el PR 4, con la primera capacidad real: `alpha.3` no publica una API vacía.
 
 Fuera de `v0.1`: ACL por varias ventanas o varios orígenes, grupos, comodines y permisos para diálogos, ficheros o red. La red sigue gobernada por `ContentSecurity`.
 
@@ -43,7 +45,7 @@ Fuera de `v0.1`: ACL por varias ventanas o varios orígenes, grupos, comodines y
 
 `Builder.command(nombre, comando)` concede ese comando. No hay `allow("comando")`, comodines ni grupos.
 
-### 3. Política: API Java inmutable
+### 3. Política: API Java inmutable (PR 4)
 
 Como `ContentSecurity`: sin reflexión, sin archivos externos y sin metadata adicional de Native Image.
 
@@ -51,11 +53,11 @@ Como `ContentSecurity`: sin reflexión, sin archivos externos y sin metadata adi
 Application.builder("dev.erid.demo")
     .command("greet", call -> "\"Hola\"")          // registrar = conceder
     .permissions(Permissions.none()                 // valor por defecto
-        .allow(Capability.CLIPBOARD_READ))          // PR 4
+        .allow(Capability.CLIPBOARD_READ))
     .build();
 ```
 
-Una capacidad se publica junto con su implementación: ninguna versión ofrece una constante sin efecto. `CLIPBOARD_READ` llega con el PR 4.
+`Permissions`, `Capability` y `Builder.permissions(...)` no existen antes del PR 4. Cada capacidad se publica junto con su implementación: ninguna versión ofrece una constante sin efecto.
 
 Alternativas descartadas: un archivo declarativo en recursos (más fácil de auditar, pero pide un parser, registrar el recurso en la imagen y detecta los errores al arrancar) y un híbrido (dos fuentes de verdad y reglas de precedencia).
 
@@ -67,12 +69,15 @@ Las pruebas deben distinguir «el marco no se crea o no ejecuta nada» de «la p
 
 ### 5. URI principal
 
-Antes de despachar un mensaje, y antes de evaluar una respuesta o un evento, Erid lee `webkit_web_view_get_uri` y compara el **origen exacto** (esquema, host y puerto), nunca un prefijo de la URI.
+Antes de despachar un mensaje, y antes de evaluar una respuesta o un evento, Erid lee `webkit_web_view_get_uri` y compara el **origen exacto** (esquema, host y puerto), nunca un prefijo de la URI. El origen válido es `erid://localhost`, o el de `devServer` cuando está activo (solo JVM).
 
-- Si no hay WebView, la URI es nula o no se puede interpretar, o el origen no coincide: **fallo cerrado**.
-- Al despachar: el comando no se ejecuta y la llamada se rechaza con `permission_denied`. `hello` y `ready` se ignoran y se registran.
-- Al responder o emitir: lo que iba a la página se descarta y se registra. El rechazo anterior es la única excepción: solo lleva el identificador de la llamada, el código y el mensaje fijo.
-- El origen válido es `erid://localhost`, o el de `devServer` cuando está activo (solo JVM).
+Si no hay WebView, la URI es nula o no se puede interpretar, o el origen no coincide, **falla cerrado y no evalúa JavaScript en esa página**, tampoco para informar del rechazo:
+
+- **Mensaje entrante:** no se atiende (ni `hello`, `ready` o `invoke`) y el rechazo se registra saneado en Java. La promesa de una llamada queda sin resolver.
+- **Respuesta:** se descarta y se registra. El comando ya se ejecutó: sus efectos no se deshacen.
+- **Evento:** se descarta y se registra; no se vuelve a encolar.
+
+La comprobación de salida se hace **justo antes de evaluar el JavaScript**, no al llamar a `emit`. Un evento emitido antes de `ready()`, también durante una recarga normal, sigue en la cola y se comprueba cuando se va a entregar.
 
 **Esto no identifica el marco emisor.** La URI es la del documento principal y, durante una navegación, puede ser ya la de destino.
 
@@ -86,7 +91,9 @@ El adaptador conecta `permission-request` antes de la primera carga y **deniega 
 
 Es un cambio de comportamiento: según la documentación de WebKitGTK, el bloqueo del puntero se concede hoy por defecto (sin probar).
 
-Las pruebas deben comprobar que el manejador **se invoca** y deniega; que la función de la página falle no basta. Puntero, cámara y micrófono se prueban por separado. Si una solicitud no llega a emitirse (por ejemplo, porque `erid://` no ofrezca `navigator.mediaDevices`; sin comprobar), se anota como no verificada, no como aprobada.
+Las pruebas deben comprobar que el manejador **se invoca** y deniega; que la función de la página falle no basta. Para demostrarlo sirve cualquier solicitud que llegue a emitirse, como el bloqueo del puntero, la geolocalización o las notificaciones, y `navigator.mediaDevices` en `devServer` si allí está disponible.
+
+Cámara y micrófono quedan como **no verificados** en `erid://` mientras no exponga `navigator.mediaDevices` (sin comprobar). Lo que se observe en `devServer` o con otro permiso no lo verifica. Cada tipo de solicitud que no llegue a emitirse se anota igual, no como aprobado.
 
 ### 7. Contrato
 
@@ -98,20 +105,19 @@ Las pruebas deben comprobar que el manejador **se invoca** y deniega; que la fun
 
 **Parser:** un mensaje es un array JSON de cadenas y nada más: `["hello"]`, `["ready"]` o `["invoke", id, nombre, args]`, con esa longitud exacta.
 
-**Errores:**
+**Errores.** La comprobación del origen (punto 5) va primero; las filas siguientes a la primera suponen un origen válido.
 
 | Situación | Respuesta a JavaScript | Log |
 |---|---|---|
+| Origen principal inválido o no comprobable | ninguna: no se evalúa JavaScript | aviso |
 | Nombre no registrado, incluido un `erid:*` fuera de la lista blanca | `unknown_command` | aviso |
-| Capacidad `erid:*` no habilitada | `permission_denied` | aviso |
-| Origen principal inválido o no comprobable | `permission_denied` | aviso |
+| Capacidad `erid:*` no habilitada (desde el PR 4) | `permission_denied` | aviso |
 | Mensaje mal formado cuyo principio es `"invoke", id` | `internal` | aviso o error |
 | Otro mensaje mal formado | ninguna | aviso o error |
 | Excepción no controlada del comando | `internal` | error con traza, solo en Java |
 | `CommandException` | el código y mensaje del comando | ninguno |
 
-- `permission_denied` lleva un mensaje fijo, sin el motivo ni detalles internos.
-- `unknown_command`, `permission_denied` e `internal` son códigos de Erid; los comandos no deberían reutilizarlos en `CommandException`.
+- `permission_denied` solo se envía a una página de origen válido, con un mensaje fijo, sin el motivo ni detalles internos. `alpha.3` no lo emite, porque no tiene capacidades.
 - Un texto que venga de la página se registra **sin saltos de línea ni caracteres de control y recortado**, también en `unknown_command`. Se aplica igualmente al nombre que se devuelve en ese mensaje.
 - Cada rechazo escribe una línea: recortar no evita inundar el log. No se limita la frecuencia en `alpha.3`.
 
@@ -123,8 +129,9 @@ Las pruebas deben comprobar que el manejador **se invoca** y deniega; que la fun
 
 Requisitos del PR 4:
 
-- **Tope de tamaño aplicado durante la lectura.** `gdk_clipboard_read_text_async` entrega el texto ya entero, así que habrá que leer el flujo de `gdk_clipboard_read_async` por partes hasta el tope. El valor se fija en ese PR.
-- Manejo seguro en el callback asíncrono de la cancelación, del cierre de la ventana y de un contenido sin MIME de texto, sin excepciones que crucen a código nativo ni memoria liberada antes de tiempo.
+- **Tope de bytes aplicado durante la lectura.** `gdk_clipboard_read_text_async` entrega el texto ya entero, así que habrá que leer el flujo de `gdk_clipboard_read_async` por partes. Al superar el tope, **la llamada falla explícitamente**: nunca se trunca, para no devolver texto parcial ni UTF-8 roto. El valor del tope y el código de error se fijan en ese PR.
+- Validar que el tipo MIME sea de texto y que los bytes sean UTF-8 válido; si no, fallar sin sustituir caracteres.
+- Cancelar la lectura con `GCancellable` al cerrar la ventana. El callback asíncrono no deja que salgan excepciones a código nativo ni usa memoria ya liberada.
 - Validación manual en Wayland (Fedora), con y sin foco de la ventana.
 
 Al cerrar el PR 3 se decide si el PR 4 entra en `alpha.3` o en `alpha.4`.
@@ -132,9 +139,9 @@ Al cerrar el PR 3 se decide si el PR 4 entra en `alpha.3` o en `alpha.4`.
 ## Entrega
 
 1. **PR 1:** este ADR.
-2. **PR 2:** validación de nombres, `Permissions`, decisión como clase pura, parser estricto y logs de rechazo.
-3. **PR 3:** `permission-request` y comprobación de la URI principal.
-4. **PR 4:** `erid:clipboard.readText`.
+2. **PR 2:** validación de nombres, reserva de `erid:`, parser estricto, matriz de errores y logs de rechazo, con la decisión en una clase pura.
+3. **PR 3:** `permission-request` y control de origen.
+4. **PR 4:** `Permissions`, `Capability`, `Builder.permissions(...)` y `erid:clipboard.readText`.
 
 Las pruebas nuevas van en `PermissionChecks.java` y `permissions.ts`, sin refactorizar `Main.java`. Lo que no necesita GTK se prueba como unitaria; el resto en JVM y Native Image con el aislamiento de WebKit activo. El job `native` no corre en los PR: los cambios de FFM o de metadata de GraalVM requieren lanzarlo con `workflow_dispatch` antes de fusionar.
 
@@ -142,6 +149,7 @@ Las pruebas nuevas van en `PermissionChecks.java` y `permissions.ts`, sin refact
 
 - La aplicación que solo registra comandos no cambia, salvo que un nombre incumpla el patrón: fallará al construirse.
 - Se pierde el bloqueo del puntero, sin forma de habilitarlo en `alpha.3`.
+- Con un origen principal inválido, las promesas pendientes no se resuelven; el motivo solo queda en el log de Java.
 - Hay más FFM que mantener y que declarar para Native Image.
 
 ## Pendiente
