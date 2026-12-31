@@ -17,44 +17,24 @@ public final class AvajeUnitChecks {
 
   public static void main(String[] args) {
     json();
+    PermissionChecks.run();
     assetPath();
     crashPolicy();
     loadLimiter();
     System.exit(failures == 0 ? 0 : 1);
   }
 
-  // Json no es un analizador general: extrae las cadenas del array que envía el puente.
   private static void json() {
-    equal("Json: array de cadenas", List.of("invoke", "1", "eco"),
-        Json.stringArray("[\"invoke\",\"1\",\"eco\"]"));
-    equal("Json: array vacío", List.of(), Json.stringArray("[]"));
-    equal("Json: texto vacío", List.of(), Json.stringArray(""));
-    equal("Json: cadena vacía", List.of(""), Json.stringArray("[\"\"]"));
-    equal("Json: escapes", List.of("\"\\/\n\t\r\b\f"),
-        Json.stringArray("[\"\\\"\\\\\\/\\n\\t\\r\\b\\f\"]"));
-    equal("Json: escape unicode y par subrogado", List.of("ñ\uD83D\uDE80"),
-        Json.stringArray("[\"\\u00f1\\ud83d\\ude80\"]"));
-    equal("Json: JSON dentro de una cadena queda como texto", List.of("{\"a\":[\"b\"]}"),
-        Json.stringArray("[\"{\\\"a\\\":[\\\"b\\\"]}\"]"));
-    equal("Json: anidado, solo las cadenas y en orden", List.of("a", "b", "c"),
-        Json.stringArray("[\"a\",[\"b\",{\"c\":1}]]"));
-    equal("Json: números, booleanos y null se ignoran", List.of("x"),
-        Json.stringArray("[1,true,null,\"x\",2.5]"));
-    var large = "a".repeat(1_000_000);
-    equal("Json: cadena de un millón de caracteres", List.of(large),
-        Json.stringArray("[\"" + large + "\"]"));
-    for (var bad : List.of("[\"sin cerrar", "[\"termina en barra\\", "[\"\\u12", "[\"\\uzzzz\"]")) {
-      throwing("Json: mal formado lanza: " + bad, RuntimeException.class, () -> Json.stringArray(bad));
-    }
-
     equal("Json: quote simple", "\"a\"", Json.quote("a"));
     equal("Json: quote comillas y barra", "\"\\\"\\\\\"", Json.quote("\"\\"));
     equal("Json: quote escapa <, control, U+2028 y U+2029",
         "\"\\u003c/script>\\u000a\\u0000\\u2028\\u2029\"",
         Json.quote("</script>\n\0\u2028\u2029"));
     var odd = "ñandú 世界 \uD83D\uDE80 \" \\ </x> \u0001";
-    equal("Json: quote y lectura dan el original", List.of(odd),
-        Json.stringArray("[" + Json.quote(odd) + "]"));
+    equal("Json: quote y lectura dan el original", new Message.Invoke("1", "a", odd),
+        Message.parse("[\"invoke\",\"1\",\"a\"," + Json.quote(odd) + "]"));
+    equal("Json: quote escapa los subrogados sueltos y respeta los pares",
+        "\"\\ud800x\\udc00\uD83D\uDE80\"", Json.quote("\uD800x\uDC00\uD83D\uDE80"));
     throwing("Json: quote de null", NullPointerException.class, () -> Json.quote(null));
   }
 
@@ -219,14 +199,14 @@ public final class AvajeUnitChecks {
 
   private static int failures;
 
-  private static void check(String name, boolean ok, Object seen) {
+  static void check(String name, boolean ok, Object seen) {
     System.out.println((ok ? "OK    unit: " : "FALLO unit: ") + name + (ok ? "" : " -> " + seen));
     if (!ok) {
       failures++;
     }
   }
 
-  private static void equal(String name, Object expected, Object actual) {
+  static void equal(String name, Object expected, Object actual) {
     check(name, Objects.equals(expected, actual), actual);
   }
 

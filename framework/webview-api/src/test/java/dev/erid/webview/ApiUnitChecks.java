@@ -15,6 +15,7 @@ public final class ApiUnitChecks {
   public static void main(String[] args) {
     appId();
     contentSecurity();
+    PermissionChecks.run();
     System.exit(failures == 0 ? 0 : 1);
   }
 
@@ -71,18 +72,18 @@ public final class ApiUnitChecks {
 
   private static int failures;
 
-  private static void check(String name, boolean ok, Object seen) {
+  static void check(String name, boolean ok, Object seen) {
     System.out.println((ok ? "OK    unit: " : "FALLO unit: ") + name + (ok ? "" : " -> " + seen));
     if (!ok) {
       failures++;
     }
   }
 
-  private static void equal(String name, Object expected, Object actual) {
+  static void equal(String name, Object expected, Object actual) {
     check(name, Objects.equals(expected, actual), actual);
   }
 
-  private static void throwing(String name, Class<? extends Throwable> expected, Runnable action) {
+  static void throwing(String name, Class<? extends Throwable> expected, Runnable action) {
     try {
       action.run();
       check(name, false, "no lanzó");

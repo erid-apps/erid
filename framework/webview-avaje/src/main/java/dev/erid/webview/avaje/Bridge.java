@@ -32,18 +32,22 @@ final class Bridge {
   String receive(String json) {
     String call = null;
     try {
-      var message = Json.stringArray(json);
-      switch (message.getFirst()) {
-        case "hello" -> window.pageLoading();
-        case "ready" -> {
+      switch (Dispatch.decide(Message.parse(json), application.commands().keySet())) {
+        case Dispatch.Load() -> window.pageLoading();
+        case Dispatch.Ready() -> {
           window.pageReady();
           application.onReady().accept(window);
         }
-        case "invoke" -> {
-          call = message.get(1);
-          start(call, message.get(2), message.get(3));
+        case Dispatch.Run(var id, var name, var args) -> {
+          call = id;
+          start(id, name, args);
         }
-        default -> LOG.log(System.Logger.Level.WARNING, "mensaje desconocido");
+        case Dispatch.Reject(var id, var code, var text, var log) -> {
+          LOG.log(System.Logger.Level.WARNING, log);
+          if (id != null) {
+            window.reply("error", id, code, text);
+          }
+        }
       }
     } catch (Throwable e) {
       LOG.log(System.Logger.Level.ERROR, "falló un mensaje de la interfaz", e);
@@ -56,10 +60,6 @@ final class Bridge {
 
   private void start(String id, String name, String args) {
     var command = application.commands().get(name);
-    if (command == null) {
-      window.reply("error", id, "unknown_command", "comando no registrado: " + name);
-      return;
-    }
     running.incrementAndGet();
     Thread.ofVirtual().name("erid-command-" + name).start(() -> {
       try {
