@@ -20,6 +20,7 @@ public record Application(
 
   public Application {
     devServer = devServer.map(Application::devOrigin);
+    commands = CommandNames.copy(commands);
   }
 
   /** Solo la propia máquina: la página que se cargue tendrá acceso completo al puente. */
@@ -82,7 +83,12 @@ public record Application(
       return this;
     }
 
+    /**
+     * @param name {@code [A-Za-z][A-Za-z0-9_.-]{0,63}}; el prefijo {@code erid:} es de Erid
+     * @throws IllegalArgumentException si el nombre no es válido o está repetido
+     */
     public Builder command(String name, Command command) {
+      CommandNames.check(name, command);
       if (commands.putIfAbsent(name, command) != null) {
         throw new IllegalArgumentException("comando repetido: " + name);
       }
@@ -118,7 +124,7 @@ public record Application(
           Objects.requireNonNull(assets, "falta assets(...)"),
           contentSecurity,
           Optional.ofNullable(devServer),
-          Map.copyOf(commands),
+          commands,
           onReady,
           onCloseRequested);
     }
