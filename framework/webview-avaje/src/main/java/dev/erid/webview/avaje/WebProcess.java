@@ -81,6 +81,7 @@ final class WebProcess {
     try {
       if (event == LOAD_STARTED) {
         Linux.newPage();
+        window.loadStarted();
       }
     } catch (Throwable e) {
       System.err.println("erid: fallo al empezar una carga: " + e);
@@ -93,6 +94,7 @@ final class WebProcess {
       if (window.isClosed()) {
         return;
       }
+      window.loadStarted();
       var cause = reason >= 0 && reason < REASONS.length ? REASONS[reason] : "motivo " + reason;
       if (POLICY.shouldReload(System.nanoTime())) {
         System.err.println("erid: el proceso web terminó (" + cause + "); se recarga la página");

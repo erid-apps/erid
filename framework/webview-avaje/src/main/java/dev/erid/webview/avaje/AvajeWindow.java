@@ -18,6 +18,7 @@ final class AvajeWindow implements Window {
 
   private final Webview view;
   private final BooleanSupplier trusted;
+  private final Runnable discard;
   private final ArrayDeque<String> outbox = new ArrayDeque<>();
   private final ArrayDeque<String> waitingForReady = new ArrayDeque<>();
   private boolean overflowReported;
@@ -25,10 +26,14 @@ final class AvajeWindow implements Window {
   // volatile: isClosed() lo lee sin bloqueo desde cualquier hilo.
   private volatile boolean closed;
 
-  /** @param trusted si la página cargada es de la aplicación; se consulta en el hilo de la interfaz */
-  AvajeWindow(Webview view, BooleanSupplier trusted) {
+  /**
+   * @param trusted si la página cargada es de la aplicación; se consulta en el hilo de la interfaz
+   * @param discard abandona lo que la página tenga a medias; se llama en el hilo de la interfaz
+   */
+  AvajeWindow(Webview view, BooleanSupplier trusted, Runnable discard) {
     this.view = view;
     this.trusted = trusted;
+    this.discard = discard;
   }
 
   /** En el hilo de la interfaz. */
@@ -67,7 +72,10 @@ final class AvajeWindow implements Window {
   public synchronized void close() {
     if (!closed) {
       closed = true;
-      dispatch(view::close);
+      dispatch(() -> {
+        discard.run();
+        view.close();
+      });
     }
   }
 
@@ -81,8 +89,17 @@ final class AvajeWindow implements Window {
     send(script(parts));
   }
 
-  synchronized void pageLoading() {
-    ready = false;
+  /** Empieza otra carga: lo pedido por la página anterior ya no le interesa a nadie. */
+  void loadStarted() {
+    discard.run();
+  }
+
+  /** En el hilo de la interfaz. */
+  void pageLoading() {
+    discard.run();
+    synchronized (this) {
+      ready = false;
+    }
   }
 
   synchronized void pageReady() {
@@ -105,8 +122,12 @@ final class AvajeWindow implements Window {
     return allowed;
   }
 
-  synchronized void markClosed() {
-    closed = true;
+  /** En el hilo de la interfaz. */
+  void markClosed() {
+    synchronized (this) {
+      closed = true;
+    }
+    discard.run();
   }
 
   /** Cada dato viaja como cadena escapada; el SDK la interpreta, nunca se ejecuta como código. */

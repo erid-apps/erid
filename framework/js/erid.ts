@@ -61,6 +61,16 @@ export function invoke<T>(command: string, args?: unknown): Promise<T> {
   });
 }
 
+/**
+ * Texto del portapapeles del sistema. Requiere que la aplicación conceda
+ * {@code Capability.CLIPBOARD_READ}; sin ella se rechaza con {@code permission_denied}. Otros
+ * códigos: {@code clipboard_no_text}, {@code clipboard_too_large}, {@code clipboard_invalid_text},
+ * {@code clipboard_unavailable} y {@code clipboard_busy}.
+ */
+export function readClipboardText(): Promise<string> {
+  return invoke<string>("erid:clipboard.readText");
+}
+
 /** Devuelve la función que da de baja el manejador. */
 export function on<T>(event: string, handler: (data: T) => void): () => void {
   const set = listeners.get(event) ?? new Set();

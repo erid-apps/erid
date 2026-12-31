@@ -40,7 +40,7 @@ public final class AvajeBackend implements WebViewBackend {
         .redirectConsole(config.devTools())
         .build();
     try (view) {
-      var window = new AvajeWindow(view, PageGuard::trusted);
+      var window = new AvajeWindow(view, PageGuard::trusted, ClipboardReader::discard);
       var bridge = new Bridge(application, window);
       view.bind(Bridge.BINDING, bridge::receive);
       // Avaje deja navegar si la comprobación lanza una excepción: esta no puede lanzar.

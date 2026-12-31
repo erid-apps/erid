@@ -37,7 +37,8 @@ final class Bridge {
         LOG.log(System.Logger.Level.WARNING, "mensaje ignorado: origen no válido");
         return "null";
       }
-      switch (Dispatch.decide(Message.parse(json), application.commands().keySet())) {
+      switch (Dispatch.decide(
+          Message.parse(json), application.commands().keySet(), application.permissions())) {
         case Dispatch.Load() -> window.pageLoading();
         case Dispatch.Ready() -> {
           window.pageReady();
@@ -46,6 +47,10 @@ final class Bridge {
         case Dispatch.Run(var id, var name, var args) -> {
           call = id;
           start(id, name, args);
+        }
+        case Dispatch.ReadClipboard(var id) -> {
+          call = id;
+          ClipboardReader.read(window, id);
         }
         case Dispatch.Reject(var id, var code, var text, var log) -> {
           LOG.log(System.Logger.Level.WARNING, log);
