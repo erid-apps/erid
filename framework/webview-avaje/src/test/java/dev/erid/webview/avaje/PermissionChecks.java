@@ -3,6 +3,7 @@ package dev.erid.webview.avaje;
 import static dev.erid.webview.avaje.AvajeUnitChecks.check;
 import static dev.erid.webview.avaje.AvajeUnitChecks.equal;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 
@@ -15,6 +16,31 @@ final class PermissionChecks {
     parser();
     decision();
     clean();
+    origin();
+  }
+
+  private static void origin() {
+    var own = "erid://localhost";
+    for (var uri : List.of(own, own + "/", own + "/index.html", own + "?a=|&b={^}", own + "#x y\\",
+        "ERID://LocalHost/index.html", own + "/\\@otro")) {
+      check("origen propio: " + uri, Origin.matches(uri, own), uri);
+    }
+    for (var uri : Arrays.asList(null, "", "erid:", "erid://", "erid:///index.html", "file:///etc/x",
+        "about:blank", "data:text/html,x", "blob:" + own + "/a", "javascript:1", "://localhost",
+        "http://localhost/", "erid://localhost:80/", "erid://localhost./", "erid://localhost.ajeno/",
+        "erid://ajeno/", "erid://a@localhost/", "erid://localhost@ajeno/", "erid://localhost\\@ajeno",
+        "erid://localhost\\ajeno/", "erid://localhost /", " erid://localhost/", "erid://localhost\t/",
+        "erid://localhost\u0000/", "erid://loc\u00e1lhost/", "erid://%6cocalhost/")) {
+      check("origen ajeno: " + uri, !Origin.matches(uri, own), uri);
+    }
+    var dev = "http://localhost:5173";
+    check("origen de desarrollo", Origin.matches(dev + "/src/a.tsx?v=1", dev), dev);
+    check("origen de desarrollo en el puerto 80",
+        Origin.matches("http://127.0.0.1/", "http://127.0.0.1"), "127.0.0.1");
+    for (var uri : List.of("http://127.0.0.1:5173/", "http://localhost:5174/", "http://localhost/",
+        "https://localhost:5173/", "http://localhost:51730/", own + "/")) {
+      check("origen ajeno en desarrollo: " + uri, !Origin.matches(uri, dev), uri);
+    }
   }
 
   private static void parser() {

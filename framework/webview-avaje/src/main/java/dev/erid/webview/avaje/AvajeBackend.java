@@ -40,7 +40,7 @@ public final class AvajeBackend implements WebViewBackend {
         .redirectConsole(config.devTools())
         .build();
     try (view) {
-      var window = new AvajeWindow(view);
+      var window = new AvajeWindow(view, PageGuard::trusted);
       var bridge = new Bridge(application, window);
       view.bind(Bridge.BINDING, bridge::receive);
       // Avaje deja navegar si la comprobación lanza una excepción: esta no puede lanzar.
@@ -56,6 +56,7 @@ public final class AvajeBackend implements WebViewBackend {
         System.getLogger("erid").log(
             System.Logger.Level.WARNING, "modo desarrollo: la interfaz se carga desde " + origin);
       }
+      PageGuard.expect(origin);
       ScriptClipboard.block();
       view.navigate(start);
       WebProcess.watch(view.nativeWindowPointer(), window, start);

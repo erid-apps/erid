@@ -4,6 +4,7 @@ import dev.erid.webview.Window;
 import io.avaje.webview.Webview;
 import java.util.ArrayDeque;
 import java.util.Objects;
+import java.util.function.BooleanSupplier;
 import java.util.function.Predicate;
 
 /**
@@ -16,6 +17,7 @@ final class AvajeWindow implements Window {
   static final int MAX_WAITING_EVENTS = 1000;
 
   private final Webview view;
+  private final BooleanSupplier trusted;
   private final ArrayDeque<String> outbox = new ArrayDeque<>();
   private final ArrayDeque<String> waitingForReady = new ArrayDeque<>();
   private boolean overflowReported;
@@ -23,8 +25,15 @@ final class AvajeWindow implements Window {
   // volatile: isClosed() lo lee sin bloqueo desde cualquier hilo.
   private volatile boolean closed;
 
-  AvajeWindow(Webview view) {
+  /** @param trusted si la página cargada es de la aplicación; se consulta en el hilo de la interfaz */
+  AvajeWindow(Webview view, BooleanSupplier trusted) {
     this.view = view;
+    this.trusted = trusted;
+  }
+
+  /** En el hilo de la interfaz. */
+  boolean trusted() {
+    return trusted.getAsBoolean();
   }
 
   @Override
@@ -124,6 +133,12 @@ final class AvajeWindow implements Window {
       }
       if (script == null) {
         return;
+      }
+      // Justo antes de evaluar: lo que no tiene a quién ir se descarta, no vuelve a la cola.
+      if (!trusted()) {
+        System.getLogger("erid").log(System.Logger.Level.WARNING,
+            "respuesta o evento descartado: origen no válido");
+        continue;
       }
       // Uno a uno: si un envío falla, los siguientes salen igual.
       safely(() -> view.eval(script));
