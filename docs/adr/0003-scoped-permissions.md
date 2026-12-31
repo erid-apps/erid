@@ -165,6 +165,8 @@ Requisitos del PR 4:
 
 - **Pedir texto a quien solo ofrece una imagen no da error:** `gdk_clipboard_read_async` entrega un flujo vacío. Por eso Erid mira antes los formatos ofrecidos. Un dueño que anuncie texto y se niegue a entregarlo daría `""`.
 - **Más de 256 KiB de otra aplicación GTK4 no llegan.** La transferencia no termina (coincide con el paso a `INCR` de X11, sin confirmar); reproducido con `gdk_clipboard_read_text_async` en un programa en C sin Erid (200 000 bytes llegan; 300 000 y 1 MiB, no). Erid contesta `clipboard_unavailable` a los 5 s. No probado con dueños que no sean GTK4 ni en Wayland.
+- **Formatos que se miran:** el tipo `gchararray` de GDK o los MIME `text/plain;charset=utf-8` y `text/plain`. No se busca `UTF8_STRING`: GDK lo traduce al anunciar los formatos, así que un dueño X11 que solo ofrezca ese tipo se lee bien.
+- **Un dueño que solo ofrezca `STRING`** (Latin-1, aplicaciones antiguas) entrega el texto con un `\u0000` al final, añadido por GDK. Erid no lo recorta.
 - **Con el dueño congelado (`SIGSTOP`), cancelar no hace volver a GIO de inmediato:** el callback cancelado llegó mucho después. El turno se libera igual, pero hasta entonces queda en memoria lo de esa lectura; repetir lecturas contra un dueño congelado acumula una cada 5 s.
 
 **Decidido (31-12-2026):** el PR 4 entra en `alpha.4`; `alpha.3` se corta con los PR 1 a 3.

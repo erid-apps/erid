@@ -300,6 +300,7 @@ export function readClipboardText(): Promise<string>; // necesita Capability.CLI
 - Antes de atender un mensaje y antes de evaluar una respuesta o un evento, el backend exige que el documento principal sea del origen de la aplicación; si no, lo descarta y lo registra. Toda solicitud de permiso de WebKit se deniega ([ADR 0003](../adr/0003-scoped-permissions.md), puntos 5 y 6).
 - Códigos reservados: `unknown_command`, `internal`, `permission_denied` y los que empiezan por `clipboard_`.
 - `erid:clipboard.readText` lee texto del portapapeles (hasta 1 MiB, plazo de 5 s, una a la vez) solo con `Capability.CLIPBOARD_READ`, que vale sin gesto del usuario. Códigos y límites observados en [ADR 0003](../adr/0003-scoped-permissions.md), punto 8.
+- Contra un dueño del portapapeles que no responde, el plazo libera el turno, pero lo de esa lectura sigue en memoria hasta que GIO llama a su callback: repetir lecturas acumula una cada 5 s.
 - Los eventos emitidos antes de `ready()` se guardan y se entregan al llamarlo.
 - Las respuestas que lleguen con la ventana cerrada se descartan.
 
