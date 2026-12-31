@@ -314,7 +314,7 @@ Código en `framework/` (`webview-api`, `webview-avaje`, `webview-demo`, SDK en 
 
 Rangos HTTP, varias ventanas, menús, diálogos, cancelación y plazos de comandos, y ACL por varias ventanas o varios orígenes.
 
-Los permisos acotados de `alpha.3` están en [ADR 0003](../adr/0003-scoped-permissions.md): nombres, parser, errores, logs, permisos de WebKit y control de origen implementados; capacidades, todavía no.
+Los permisos acotados de `alpha.3` están en [ADR 0003](../adr/0003-scoped-permissions.md): nombres, parser, errores, logs, permisos de WebKit y control de origen implementados; las capacidades llegan en `alpha.4`.
 
 ## Sin probar
 

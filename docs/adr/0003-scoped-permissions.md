@@ -37,7 +37,7 @@ Este ADR describe lo que se va a construir. Hasta que entren los PR de «Entrega
 
 En `alpha.3`: validación y parser estrictos, reserva del prefijo `erid:`, contrato de errores y logs, solicitudes de permiso de WebKit denegadas y comprobación de la URI principal.
 
-La API de capacidades (`Permissions`, `Capability` y `Builder.permissions(...)`) llega en el PR 4, con la primera capacidad real: `alpha.3` no publica una API vacía.
+La API de capacidades (`Permissions`, `Capability` y `Builder.permissions(...)`) llega en el PR 4, en `alpha.4`, con la primera capacidad real: `alpha.3` no publica una API vacía.
 
 Fuera de `v0.1`: ACL por varias ventanas o varios orígenes, grupos, comodines y permisos para diálogos, ficheros o red. La red sigue gobernada por `ContentSecurity`.
 
@@ -144,14 +144,16 @@ Requisitos del PR 4:
 - Cancelar la lectura con `GCancellable` al cerrar la ventana. El callback asíncrono no deja que salgan excepciones a código nativo ni usa memoria ya liberada.
 - Validación manual en Wayland (Fedora), con y sin foco de la ventana.
 
-Al cerrar el PR 3 se decide si el PR 4 entra en `alpha.3` o en `alpha.4`.
+**Decidido (31-12-2026):** el PR 4 entra en `alpha.4`; `alpha.3` se corta con los PR 1 a 3.
+
+Dato para el PR 4, observado en Kali (WebKitGTK 2.54.3): con un clic, leer el portapapeles desde la página emite `WebKitClipboardPermissionRequest`, que hoy se deniega. La lectura por GDK no pasa por esa señal, así que `erid:clipboard.readText` no requiere concederla.
 
 ## Entrega
 
 1. **PR 1:** este ADR.
 2. **PR 2:** validación de nombres, reserva de `erid:`, parser estricto, matriz de errores y logs de rechazo, con la decisión en una clase pura. **Implementado** (31-12-2026): `CommandNames`, `Message` y `Dispatch`. Precisiones: el `id` de un mensaje mal formado se devuelve solo si mide como mucho 128; `args` no tiene tope propio; el saneado cubre además los caracteres de formato (marcas y aisladores de dirección).
 3. **PR 3:** `permission-request` y control de origen. **Implementado** (31-12-2026): `PageGuard` y `Origin`.
-4. **PR 4:** `Permissions`, `Capability`, `Builder.permissions(...)` y `erid:clipboard.readText`.
+4. **PR 4** (`alpha.4`): `Permissions`, `Capability`, `Builder.permissions(...)` y `erid:clipboard.readText`.
 
 Las pruebas nuevas van en `PermissionChecks.java` y `permissions.ts`, sin refactorizar `Main.java`. Lo que no necesita GTK se prueba como unitaria; el resto en JVM y Native Image con el aislamiento de WebKit activo. El job `native` no corre en los PR: los cambios de FFM o de metadata de GraalVM requieren lanzarlo con `workflow_dispatch` antes de fusionar.
 
@@ -164,6 +166,5 @@ Las pruebas nuevas van en `PermissionChecks.java` y `permissions.ts`, sin refact
 
 ## Pendiente
 
-- Decidir si el PR 4 entra en `alpha.3`.
 - Volver a los marcos si las pruebas del punto 4 lo exigen.
 - Ampliar la política cuando haya varias ventanas u orígenes.

@@ -6,7 +6,7 @@
 
 Framework de código abierto para aplicaciones de escritorio: lógica en **Java 25**, interfaz en **React/TypeScript** sobre el WebView del sistema, y binarios con **GraalVM Native Image**.
 
-> **Estado: `v0.1.0-alpha.2`, pre-release alpha.** La API todavía puede cambiar. **Solo funciona en Linux** (GTK 4 y WebKitGTK 6.0); macOS y Windows son objetivos, pero no están implementados ni probados.
+> **Estado: `v0.1.0-alpha.3`, pre-release alpha.** La API todavía puede cambiar. **Solo funciona en Linux** (GTK 4 y WebKitGTK 6.0); macOS y Windows son objetivos, pero no están implementados ni probados.
 
 Probado con Java 25, GraalVM Native Image, React 19 y Vite, en x86_64:
 
@@ -31,7 +31,7 @@ Probado con Java 25, GraalVM Native Image, React 19 y Vite, en x86_64:
 | `prototypes/` | Pruebas de concepto archivadas |
 | `PROJECT_TRUTH.md` | Investigación, evidencia y estado del proyecto |
 
-## Límites conocidos de `v0.1.0-alpha.2`
+## Límites conocidos de `v0.1.0-alpha.3`
 
 El contrato completo está en [el diseño de la API](docs/design/webview-api.md).
 
@@ -61,19 +61,18 @@ El contrato completo está en [el diseño de la API](docs/design/webview-api.md)
 
 - **La página no puede leer el portapapeles** (`navigator.clipboard.readText()` y `read()`, `document.execCommand("paste")`), y todavía no hay forma de permitirlo. Ctrl+C y Ctrl+V funcionan.
 - **Escribir en el portapapeles sin gesto del usuario está bloqueado, pero con gesto no**, como en un navegador. Un manejador de un evento enviado desde Java con `emit` cuenta como gesto: ahí la página puede escribir sin que el usuario haya hecho nada.
-- Registrar un comando es concederlo: la página puede invocar cualquier comando registrado. Los nombres deben cumplir `[A-Za-z][A-Za-z0-9_.-]{0,63}` ([ADR 0003](docs/adr/0003-scoped-permissions.md), en parte implementado). Toda solicitud de permiso de WebKit (ubicación, notificaciones, puntero) se deniega, y el puente solo atiende al origen propio. El [ADR 0002](docs/adr/0002-avaje-webview-adoption-and-upstream-strategy.md) sigue «Propuesto», con revisión el 20-01-2027.
-- **La página puede bloquear el puntero** (Pointer Lock): según la documentación de WebKitGTK se concede por defecto. No está probado.
+- Registrar un comando es concederlo: la página puede invocar cualquier comando registrado. Los nombres deben cumplir `[A-Za-z][A-Za-z0-9_.-]{0,63}` ([ADR 0003](docs/adr/0003-scoped-permissions.md), en parte implementado). Toda solicitud de permiso de WebKit (ubicación, notificaciones, bloqueo del puntero) se deniega, sin forma de habilitarla, y el puente solo atiende al origen propio. El [ADR 0002](docs/adr/0002-avaje-webview-adoption-and-upstream-strategy.md) sigue «Propuesto», con revisión el 20-01-2027.
 
 ### Sin medir o sin validar
 
 - **Rendimiento:** las cifras de [`results.json`](framework/results.json) son del 23-12-2026, anteriores a la CSP, a la carga asíncrona de assets y a su tope. Se volverán a medir, junto con el umbral de memoria (PSS).
-- **Validado en `v0.1.0-alpha.2`** en Fedora 45 (Wayland, SELinux `Enforcing`, sin Nix) y Kali Linux (X11, con Nix):
-  - A mano, con `ERID_SCENARIO=clipboard`: el script no pudo leer lo copiado en otra aplicación, ni al cargar ni con un clic; Ctrl+C y Ctrl+V funcionan; la demo se cierra con código 0.
-  - Con las pruebas automáticas (`run-tests.sh --jvm`, sin fallos): además de la lectura, que `execCommand("copy")` sin gesto queda bloqueado. La escritura no se probó a mano.
+- **Validado para `v0.1.0-alpha.3`** sobre `4f5f4f5` (mismo código; después solo cambian la versión y la documentación), en Fedora 44 (Wayland, SELinux `Enforcing`, sin Nix) y Kali Linux (X11, con Nix):
+  - Con las pruebas automáticas (`run-tests.sh --jvm`): sin fallos en ambos.
+  - A mano, con `ERID_SCENARIO=clipboard`: la página no pudo leer el portapapeles, ni al cargar ni con un clic, y se deniegan la ubicación y el bloqueo del puntero; la demo se cierra con código 0. Las notificaciones se vieron denegadas en Kali; en Fedora no se anotó el resultado por separado. Ctrl+C y Ctrl+V funcionan en Fedora; en Kali no se confirmaron en esta pasada.
 - **Validado a mano fuera de NixOS** (sobre `v0.1.0-alpha.1`), en ambos casos con render por software (`llvmpipe`):
   - Fedora 45 (Wayland, SELinux `Enforcing`, WebKitGTK 2.54.5, OpenJDK 25, sin Nix): `run-tests.sh --jvm` sin fallos y sin denegaciones de SELinux, `exit-control.sh` aborta como se espera y la demo se cierra con su botón y código 0.
   - Kali Rolling (X11): `env.sh` funciona sin definir `NIX_CONFIG`, y la demo en la JVM se cierra desde el gestor de ventanas con código 0.
-- **Sin validar a mano:** el menú contextual «Pegar», el bloqueo del puntero, Native Image en Fedora y en Kali, `env.sh` en Fedora (bloqueado por [NixOS/nix#2374](https://github.com/NixOS/nix/issues/2374)) y una GPU real. Ninguna prueba comprueba el aislamiento del sandbox de WebKit; la CI lo deja activo y usa Xvfb, sin GPU.
+- **Sin validar:** el menú contextual «Pegar», la cámara y el micrófono, la redirección de `devServer` hacia fuera, Native Image en Fedora y en Kali, `env.sh` en Fedora (bloqueado por [NixOS/nix#2374](https://github.com/NixOS/nix/issues/2374)) y una GPU real. Ninguna prueba comprueba el aislamiento del sandbox de WebKit; la CI lo deja activo y usa Xvfb, sin GPU.
 - No hay artefactos ni binarios publicados: se compila desde el código.
 - **El binario nativo compilado en el `devShell` de Nix no es portable:** su intérprete y su `RUNPATH` apuntan a `/nix/store`, y GTK y WebKitGTK solo se encuentran dentro del shell. El empaquetado está pendiente.
 
@@ -113,7 +112,7 @@ Hacen falta JDK 25, Maven, Node 22, `pnpm` 11 y los paquetes `gtk4` y `webkitgtk
 ```sh
 ERID_ONLINE=1 framework/run-tests.sh --jvm
 m2=vertical-slice/.cache/m2
-cp=$(printf "%s:" framework/webview-*/target/webview-*-0.1.0-alpha.2.jar)
+cp=$(printf "%s:" framework/webview-*/target/webview-*-0.1.0-alpha.3.jar)
 cp=$cp$m2/io/avaje/webview/avaje-webview/1.0-RC2/avaje-webview-1.0-RC2.jar
 cp=$cp:$m2/org/jspecify/jspecify/1.0.1/jspecify-1.0.1.jar
 java --enable-native-access=ALL-UNNAMED -cp "$cp" dev.erid.demo.Main
@@ -134,7 +133,7 @@ En otra, la demo en la JVM apuntando a ese servidor:
 ```sh
 ./vertical-slice/env.sh sh -c '
   m2=vertical-slice/.cache/m2
-  cp=$(printf "%s:" framework/webview-*/target/webview-*-0.1.0-alpha.2.jar)
+  cp=$(printf "%s:" framework/webview-*/target/webview-*-0.1.0-alpha.3.jar)
   cp=$cp$m2/io/avaje/webview/avaje-webview/1.0-RC2/avaje-webview-1.0-RC2.jar
   cp=$cp:$m2/org/jspecify/jspecify/1.0.1/jspecify-1.0.1.jar
   ERID_DEV_SERVER=http://localhost:5173 java --enable-native-access=ALL-UNNAMED -cp "$cp" dev.erid.demo.Main
