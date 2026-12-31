@@ -59,9 +59,10 @@ El contrato completo está en [el diseño de la API](docs/design/webview-api.md)
 
 ### Seguridad y permisos
 
-- **La página no puede leer el portapapeles** (`navigator.clipboard.readText()` y `read()`, `document.execCommand("paste")`), y todavía no hay forma de permitirlo. Ctrl+C y Ctrl+V funcionan.
+- **La página no puede leer el portapapeles** (`navigator.clipboard.readText()` y `read()`, `document.execCommand("paste")`), y eso no se puede permitir. Ctrl+C y Ctrl+V funcionan.
+- **En `main`, aún sin publicar (`alpha.4`):** una aplicación puede conceder `Capability.CLIPBOARD_READ` y leer el texto con `readClipboardText()`, desde Java y GDK. Concedida, cualquier script de la aplicación puede leerlo **sin gesto del usuario**. En X11, más de 256 KiB copiados desde otra aplicación GTK4 no llegan ([detalle](docs/adr/0003-scoped-permissions.md#8-portapapeles-24)). Sin probar en Wayland.
 - **Escribir en el portapapeles sin gesto del usuario está bloqueado, pero con gesto no**, como en un navegador. Un manejador de un evento enviado desde Java con `emit` cuenta como gesto: ahí la página puede escribir sin que el usuario haya hecho nada.
-- Registrar un comando es concederlo: la página puede invocar cualquier comando registrado. Los nombres deben cumplir `[A-Za-z][A-Za-z0-9_.-]{0,63}` ([ADR 0003](docs/adr/0003-scoped-permissions.md), en parte implementado). Toda solicitud de permiso de WebKit (ubicación, notificaciones, bloqueo del puntero) se deniega, sin forma de habilitarla, y el puente solo atiende al origen propio. El [ADR 0002](docs/adr/0002-avaje-webview-adoption-and-upstream-strategy.md) sigue «Propuesto», con revisión el 20-01-2027.
+- Registrar un comando es concederlo: la página puede invocar cualquier comando registrado. Los nombres deben cumplir `[A-Za-z][A-Za-z0-9_.-]{0,63}` ([ADR 0003](docs/adr/0003-scoped-permissions.md)). Toda solicitud de permiso de WebKit (ubicación, notificaciones, bloqueo del puntero) se deniega, sin forma de habilitarla, y el puente solo atiende al origen propio. El [ADR 0002](docs/adr/0002-avaje-webview-adoption-and-upstream-strategy.md) sigue «Propuesto», con revisión el 20-01-2027.
 
 ### Sin medir o sin validar
 

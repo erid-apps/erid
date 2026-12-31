@@ -1,10 +1,10 @@
 # ADR 0003: Permisos acotados en `v0.1.0-alpha.3`
 
 - **Fecha:** 30 de diciembre de 2026
-- **Estado:** Aceptado; implementado en parte (PR 2: nombres, parser, errores y logs; PR 3: permisos de WebKit y URI principal)
+- **Estado:** Aceptado; implementado (PR 2: nombres, parser, errores y logs; PR 3: permisos de WebKit y URI principal; PR 4: capacidades y lectura del portapapeles)
 - **Contexto:** [`webview-api.md`](../design/webview-api.md), [`csp-and-dev-mode.md`](../design/csp-and-dev-mode.md), [ADR 0002](0002-avaje-webview-adoption-and-upstream-strategy.md), `framework/` en `87de439`
 
-Este ADR describe lo que se va a construir. Hasta que entren los PR de «Entrega», el comportamiento de Erid no cambia.
+Este ADR describe la política y cómo se entregó (ver «Entrega»). `alpha.3` incluye hasta el PR 3.
 
 ## Contexto
 
@@ -144,6 +144,29 @@ Requisitos del PR 4:
 - Cancelar la lectura con `GCancellable` al cerrar la ventana. El callback asíncrono no deja que salgan excepciones a código nativo ni usa memoria ya liberada.
 - Validación manual en Wayland (Fedora), con y sin foco de la ventana.
 
+**Implementado en el PR 4** (`ClipboardReader` y `ClipboardText`):
+
+- **Tope:** 1 048 576 bytes. **Plazo:** 5 s. **Tipos:** `text/plain;charset=utf-8` y `text/plain`, o texto propio de GDK. Una lectura a la vez.
+- **Códigos:**
+
+| Situación | Código |
+|---|---|
+| Sin la capacidad | `permission_denied` |
+| Portapapeles vacío o sin texto | `clipboard_no_text` |
+| Más de 1 MiB | `clipboard_too_large` |
+| No es UTF-8 válido | `clipboard_invalid_text` |
+| Error de GDK o plazo agotado | `clipboard_unavailable` |
+| Otra lectura en curso | `clipboard_busy` |
+
+  El texto vacío (`""`) no es un error. El log solo lleva el código.
+- Al empezar otra carga, caer el proceso web o cerrar, la lectura se cancela y no se contesta. Al contestar o descartar, el turno queda libre; el `GCancellable` vive hasta el último callback de GIO.
+
+**Observado con GTK 4.22.5 en X11 (`Xvfb`):**
+
+- **Pedir texto a quien solo ofrece una imagen no da error:** `gdk_clipboard_read_async` entrega un flujo vacío. Por eso Erid mira antes los formatos ofrecidos. Un dueño que anuncie texto y se niegue a entregarlo daría `""`.
+- **Más de 256 KiB de otra aplicación GTK4 no llegan.** La transferencia no termina (coincide con el paso a `INCR` de X11, sin confirmar); reproducido con `gdk_clipboard_read_text_async` en un programa en C sin Erid (200 000 bytes llegan; 300 000 y 1 MiB, no). Erid contesta `clipboard_unavailable` a los 5 s. No probado con dueños que no sean GTK4 ni en Wayland.
+- **Con el dueño congelado (`SIGSTOP`), cancelar no hace volver a GIO de inmediato:** el callback cancelado llegó mucho después. El turno se libera igual, pero hasta entonces queda en memoria lo de esa lectura; repetir lecturas contra un dueño congelado acumula una cada 5 s.
+
 **Decidido (31-12-2026):** el PR 4 entra en `alpha.4`; `alpha.3` se corta con los PR 1 a 3.
 
 Dato para el PR 4, observado en Kali (WebKitGTK 2.54.3): con un clic, leer el portapapeles desde la página emite `WebKitClipboardPermissionRequest`, que hoy se deniega. La lectura por GDK no pasa por esa señal, así que `erid:clipboard.readText` no requiere concederla.
@@ -153,7 +176,7 @@ Dato para el PR 4, observado en Kali (WebKitGTK 2.54.3): con un clic, leer el po
 1. **PR 1:** este ADR.
 2. **PR 2:** validación de nombres, reserva de `erid:`, parser estricto, matriz de errores y logs de rechazo, con la decisión en una clase pura. **Implementado** (31-12-2026): `CommandNames`, `Message` y `Dispatch`. Precisiones: el `id` de un mensaje mal formado se devuelve solo si mide como mucho 128; `args` no tiene tope propio; el saneado cubre además los caracteres de formato (marcas y aisladores de dirección).
 3. **PR 3:** `permission-request` y control de origen. **Implementado** (31-12-2026): `PageGuard` y `Origin`.
-4. **PR 4** (`alpha.4`): `Permissions`, `Capability`, `Builder.permissions(...)` y `erid:clipboard.readText`.
+4. **PR 4** (`alpha.4`): `Permissions`, `Capability`, `Builder.permissions(...)` y `erid:clipboard.readText`. **Implementado** (31-12-2026). El constructor público de `Application` gana el componente `permissions`, sin constructor de compatibilidad.
 
 Las pruebas nuevas van en `PermissionChecks.java` y `permissions.ts`, sin refactorizar `Main.java`. Lo que no necesita GTK se prueba como unitaria; el resto en JVM y Native Image con el aislamiento de WebKit activo. El job `native` no corre en los PR: los cambios de FFM o de metadata de GraalVM requieren lanzarlo con `workflow_dispatch` antes de fusionar.
 
