@@ -68,6 +68,14 @@ El PR indica que se probó en Linux, y un comentario del 23-12-2026 aclara que l
 
 4. **Descartar por ahora un adaptador FFM propio completo** para los tres sistemas.
 
+## Actualización del 30-12-2026: `1.0-RC2`
+
+- El 25-12-2026, antes del plazo del 20-01-2027, el mantenedor respondió a la incidencia #165 publicando `1.0-RC2`; la incidencia figura cerrada.
+- `1.0-RC2` no expone los puntos de extensión pedidos: ofrece la alternativa del issue, `assets(esquema, handler)`, además de `dataDirectory(Path)`. En macOS y Windows **no se ha ejecutado**.
+- Incluye la corrección de la metadata (`struct` y `gtk_box_new`), aunque el PR #164 se cerró sin fusionar. Erid deja de usar `--exclude-config` y su metadata declara solo sus propias llamadas FFM. Riesgo observado al leer las fuentes de RC2, **no reproducido**: conservar la exclusión con la copia basada en RC1 dejaría sin registrar downcalls de `LinuxAssets`, que se inicializa al cerrar la ventana.
+- **Erid mantiene su `erid://` propio en Linux** y no llama a `assets` ni a `dataDirectory`: el handler de Avaje corre en el hilo de la interfaz y devuelve el cuerpo entero, mientras que Erid carga fuera de ese hilo, con un tope de cargas y la CSP en cada respuesta.
+- No se propone el fork del punto 3; macOS y Windows siguen sin probar.
+
 ## Alternativas consideradas
 
 | Alternativa | A favor | En contra |
@@ -88,3 +96,4 @@ El PR indica que se probó en Linux, y un comentario del 23-12-2026 aclara que l
 - Seguir la incidencia #163 y el PR #164. Cuando haya una versión con la corrección, retirar `--exclude-config` y la metadata corregida.
 - Decidir cómo se obtiene ese hardware o CI.
 - Revisar esta decisión al vencer el plazo o al publicarse Avaje 1.0.
+- Desde el 30-12-2026, la versión adoptada es `1.0-RC2` (ver «Actualización»).

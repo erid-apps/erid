@@ -346,7 +346,7 @@ Implementa el diseño aprobado en [`docs/design/webview-api.md`](docs/design/web
 - No comparar con los 623 ms / 328 MiB de una sesión anterior: el mismo slice da hoy 691 ms / 312 MiB.
 - No son la misma aplicación: el slice redibuja cada 100 ms y la demo no; el binario de la demo incluye además el código de sus pruebas, con un servidor HTTP que no se arranca al medir. No se comprobó a qué se deben los 2 MB de diferencia.
 
-**Requisito para cada aplicación:** pasar a `native-image` `--exclude-config .*avaje-webview.*\.jar /META-INF/native-image/.*` hasta que Avaje corrija su metadata; GraalVM no admite esa opción desde una biblioteca.
+**Requisito para cada aplicación:** pasar a `native-image` `--exclude-config .*avaje-webview.*\.jar /META-INF/native-image/.*` hasta que Avaje corrija su metadata; GraalVM no admite esa opción desde una biblioteca. **Retirado con Avaje `1.0-RC2`** (30-12-2026): en Linux, GraalVM CE 25.0.2 acepta la metadata del jar.
 
 **CSP, implementada** (diseño en `docs/design/csp-and-dev-mode.md`):
 
@@ -401,7 +401,7 @@ Implementa el diseño aprobado en [`docs/design/webview-api.md`](docs/design/web
 - Avisar a la aplicación de un cierre por caída del proceso web (v0.2).
 - Probar los pasos del README desde cero con Nix.
 - Repetir la medición de `framework/results.json` y fijar el umbral de PSS.
-- Revisar el ADR 0002 el 20-01-2027.
+- Revisar el ADR 0002 el 20-01-2027 (respondido el 25-12-2026 con `1.0-RC2`; ver la actualización del ADR).
 
 **CI con GitHub Actions** (24-12-2026, `.github/workflows/ci.yml`, PR #1):
 
@@ -3054,5 +3054,6 @@ La primera meta no es implementar todo Tauri. Es demostrar una aplicación React
 | 25-12-2026 | Se registra en 3.8 la sexta auditoría (`c826b1b`), las decisiones sobre #24 y #25 y el defecto de los scripts clásicos, corregido en el mismo PR. `v0.1.0-alpha.2` en preparación. | #24 y #25: **decisión aprobada** |
 | 26-12-2026 | Se registra en 3.8 el corte efectivo de `v0.1.0-alpha.2`, su validación en Fedora 45 y Kali y el aviso en `v0.1.0-alpha.1`. | Sin cambios de decisión |
 | 30-12-2026 | [ADR 0003](docs/adr/0003-scoped-permissions.md): permisos acotados para `v0.1.0-alpha.3` (registrar = conceder, permisos de WebKit denegados, URI principal; la API Java de capacidades se difiere al PR 4). La ACL multi-ventana o multi-origen queda fuera de la v0.1. | **Decisión aprobada**; sin implementar |
+| 30-12-2026 | Se actualiza Avaje a `1.0-RC2` (respuesta a #165): se retira `--exclude-config` y la metadata de Erid declara solo lo propio. Erid mantiene su `erid://`. Riesgo observado al leer las fuentes de RC2, **no reproducido**: conservar la exclusión con la copia basada en RC1 dejaría sin registrar downcalls de `LinuxAssets`, que se inicializa al cerrar la ventana. | Sin cambios de decisión; macOS y Windows sin probar |
 
 **Regla de mantenimiento:** cada cambio de alcance, decisión aprobada, propuesta relevante o evidencia que modifique el diseño debe registrarse aquí y en la sección correspondiente. Mantener explícita la diferencia entre confirmado, propuesto, por validar y pendiente de decisión.
