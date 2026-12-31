@@ -156,6 +156,22 @@ early_crash early-crash-dev JVM "$cache/fw-jvm-early-dev.log" java --enable-nati
 if [ $native = 1 ]; then
   early_crash early-crash "Native Image" "$cache/fw-native-early.log" webview-demo/target/erid-demo
 fi
+# Una página de otro origen en la ventana, sin el bloqueo de navegación: el puente no la atiende.
+foreign_origin() { # $1 = etiqueta, $2 = registro; el resto, la orden
+  label=$1 log=$2
+  shift 2
+  ERID_SCENARIO=foreign-origin timeout -k 5 60 "$@" > "$log" 2>&1
+  code=$?
+  grep -E "^(OK|FALLO)" "$log"
+  if [ $code -ne 0 ] || [ "$(grep -c '^OK    origen ajeno' "$log")" -ne 3 ]; then
+    echo "FALLO $label: origen ajeno, código $code"; grep -E 'erid|Exception|WARNING' "$log"; status=1
+  fi
+}
+echo "--- Página de otro origen"
+foreign_origin JVM "$cache/fw-jvm-foreign.log" java --enable-native-access=ALL-UNNAMED -cp "$cp" dev.erid.demo.Main
+if [ $native = 1 ]; then
+  foreign_origin "Native Image" "$cache/fw-native-foreign.log" webview-demo/target/erid-demo
+fi
 # Cambiar de página con los 8 huecos del tope ocupados: la nueva no puede esperar detrás de ellos.
 replaced() { # $1 = escenario, $2 = etiqueta, $3 = registro; el resto, la orden
   scenario=$1 label=$2 log=$3
@@ -260,6 +276,19 @@ if [ $native = 1 ]; then
     echo "OK    el binario nativo no abre la ventana"
   else
     echo "FALLO el binario nativo no rechazó devServer (código $code)"; status=1
+  fi
+fi
+# Fuera del escenario anterior, ningún mensaje propio puede tropezar con el control de origen.
+if ls "$cache"/fw-*.log | grep -v -- '-foreign.log' | xargs grep -l 'origen no válido'; then
+  echo "FALLO un escenario propio se rechazó por origen"; status=1
+else
+  echo "OK    ningún escenario propio se rechazó por origen"
+fi
+if [ $native = 1 ]; then
+  if grep -E 'MissingForeignRegistrationError|Gtk-CRITICAL|LinuxAssets' "$cache"/fw-native-*.log; then
+    echo "FALLO registros nativos con errores de FFM o de GTK"; status=1
+  else
+    echo "OK    registros nativos sin MissingForeignRegistrationError, Gtk-CRITICAL ni LinuxAssets"
   fi
 fi
 echo "--- datos: $(ls "$XDG_DATA_HOME")"

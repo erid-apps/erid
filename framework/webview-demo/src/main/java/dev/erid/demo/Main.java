@@ -38,7 +38,7 @@ import java.util.concurrent.atomic.AtomicReference;
  * onReady, onCloseRequested o un comando para medir cuánto tarda en salir. ERID_SCENARIO
  * ("sigterm", "crash",
  * "early-crash", "early-crash-dev", "exit", "exit-user", "big", "reload-slow", "reload-stuck" o
- * "crash-stuck"), también sin autoprueba, prepara lo que
+ * "crash-stuck" o "foreign-origin"), también sin autoprueba, prepara lo que
  * run-tests.sh comprueba desde fuera; "clipboard" es una prueba a mano del portapapeles. Con
  * ERID_DEV_SERVER carga la interfaz desde Vite; la autoprueba de ese modo es "dev".
  */
@@ -93,6 +93,7 @@ public final class Main {
   private Main() {}
 
   public static void main(String[] args) throws IOException {
+    EridLog.capture();
     var ending = System.getenv("ERID_SELF_TEST");
     boolean selfTest = ending != null;
     closePolicy = selfTest ? "veto" : "allow";
@@ -120,6 +121,15 @@ public final class Main {
             : selfTest ? withTestAssets(classpath("/web")) : classpath("/web"))
         .contentSecurity(policy)
         .command("config", _ -> config)
+        .command("eridLog", call ->
+            Long.toString(EridLog.count(call.argsJson().replace("\"", ""))))
+        // Escenario "foreign-origin".
+        .command("slowForeign", _ -> ForeignOrigin.slow())
+        .command("leaveOrigin", call -> ui(() -> ForeignOrigin.leave(call.window())))
+        .command("foreignMark", _ -> {
+          ForeignOrigin.MARKED.set(true);
+          return null;
+        })
         // framework/measure.py cronometra hasta esta línea.
         .command("firstFrame", _ -> {
           System.out.println("READY");
@@ -324,6 +334,15 @@ public final class Main {
           if (selfTest && watchdog.getAndIncrement() == 0) {
             closeAfterTimeout(window);
           }
+          if ("foreign-origin".equals(scenario)) {
+            if (ForeignOrigin.READY.getAndIncrement() == 0) {
+              closeAfterTimeout(window);
+            }
+            var action = uiAction.getAndSet(null);
+            if (action != null) {
+              action.run();
+            }
+          }
           if ("ready".equals(exitFrom)) {
             exitNow();
           } else if ("close".equals(exitFrom)) {
@@ -352,6 +371,9 @@ public final class Main {
       boolean ok = !timedOut && replacedInMillis >= 0 && replacedInMillis < 3_000;
       System.exit(check("la página nueva no espera a las cargas de la anterior (" + scenario + ")",
           ok, replacedInMillis + " ms") ? 0 : 1);
+    }
+    if ("foreign-origin".equals(scenario)) {
+      System.exit(ForeignOrigin.passed() ? 0 : 1);
     }
     if ("big".equals(scenario)) {
       System.exit(bigPassed ? 0 : 1);
@@ -427,7 +449,7 @@ public final class Main {
     return scenario != null && (scenario.startsWith("reload-") || scenario.equals("crash-stuck"));
   }
 
-  private static boolean check(String name, boolean ok, String seen) {
+  static boolean check(String name, boolean ok, String seen) {
     System.out.println((ok ? "OK    " : "FALLO ") + name + " -> " + seen);
     return ok;
   }
@@ -572,7 +594,7 @@ public final class Main {
   private static void closeAfterTimeout(Window window) {
     Thread.ofPlatform().daemon().start(() -> {
       try {
-        Thread.sleep(25_000);
+        Thread.sleep(45_000);
       } catch (InterruptedException e) {
         return;
       }

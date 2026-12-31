@@ -2,6 +2,7 @@ package dev.erid.demo;
 
 import static java.lang.foreign.ValueLayout.ADDRESS;
 import static java.lang.foreign.ValueLayout.JAVA_INT;
+import static java.lang.foreign.ValueLayout.JAVA_LONG;
 
 import java.lang.foreign.Arena;
 import java.lang.foreign.FunctionDescriptor;
@@ -81,6 +82,36 @@ final class Gtk {
       webkit("webkit_web_view_execute_editing_command",
           FunctionDescriptor.ofVoid(ADDRESS, ADDRESS))
           .invokeExact(view, arena.allocateFrom(command));
+    } catch (Throwable e) {
+      throw new IllegalStateException(e);
+    } finally {
+      release(window);
+    }
+  }
+
+  /**
+   * Carga {@code uri} en el marco principal después de quitar el manejador de decide-policy de
+   * Avaje, que es el bloqueo de navegación. Solo para probar lo que queda detrás de él.
+   */
+  static void loadWithoutNavigationBlock(String uri) {
+    var window = window();
+    try (var arena = Arena.ofConfined()) {
+      var view = child(window);
+      var type = (long) webkit("webkit_web_view_get_type",
+          FunctionDescriptor.of(JAVA_LONG)).invokeExact();
+      var signal = (int) function("libgobject-2.0.so.0", "g_signal_lookup",
+          FunctionDescriptor.of(JAVA_INT, ADDRESS, JAVA_LONG))
+          .invokeExact(arena.allocateFrom("decide-policy"), type);
+      var removed = (int) function("libgobject-2.0.so.0", "g_signal_handlers_disconnect_matched",
+          FunctionDescriptor.of(JAVA_INT, ADDRESS, JAVA_INT, JAVA_INT, JAVA_INT, ADDRESS, ADDRESS,
+              ADDRESS))
+          .invokeExact(view, 1 /* G_SIGNAL_MATCH_ID */, signal, 0, MemorySegment.NULL,
+              MemorySegment.NULL, MemorySegment.NULL);
+      if (removed != 1) {
+        throw new IllegalStateException("manejadores de decide-policy quitados: " + removed);
+      }
+      webkit("webkit_web_view_load_uri", FunctionDescriptor.ofVoid(ADDRESS, ADDRESS))
+          .invokeExact(view, arena.allocateFrom(uri));
     } catch (Throwable e) {
       throw new IllegalStateException(e);
     } finally {

@@ -10,6 +10,10 @@ export async function scenario(name: string) {
     void fetch("stuck.bin");
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
+  if (name === "foreign-origin") {
+    void invoke("slowForeign"); // responde cuando ya está cargada la otra página
+    await invoke("leaveOrigin"); // lo hace onReady, con ready() de abajo
+  }
   ready();
   if (name === "clipboard") manualClipboard();
   if (name.startsWith("reload-") || name === "crash-stuck") {

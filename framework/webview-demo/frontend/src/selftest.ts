@@ -1,5 +1,5 @@
 import { EridError, invoke, on, ready } from "../../../js/erid";
-import { permissions } from "./permissions";
+import { frames, originAccepted, permissions, webkitPermissions } from "./permissions";
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -26,6 +26,8 @@ export async function selfTest(foreignUrl: string, allowedUrl: string) {
       await robustness(check, failure);
       await sdk(check, failure);
       await permissions(check, failure);
+      await frames(check);
+      await webkitPermissions(check);
       await slowAssets(check);
       await contentTypes(check);
       await clipboard(check);
@@ -41,6 +43,7 @@ export async function selfTest(foreignUrl: string, allowedUrl: string) {
   } catch (e) {
     results.push(`FALLO excepción -> ${e}`);
   }
+  await originAccepted(check);
   sessionStorage.removeItem("results");
   // Assets que seguirán cargándose al cerrar: uno termina durante el cierre y otro no llega a hacerlo.
   void fetch("slow.bin?cierre");
