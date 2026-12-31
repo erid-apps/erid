@@ -4,11 +4,13 @@ import com.sun.net.httpserver.HttpServer;
 import dev.erid.webview.Application;
 import dev.erid.webview.Asset;
 import dev.erid.webview.AssetLoader;
+import dev.erid.webview.Capability;
 import dev.erid.webview.Command;
 import dev.erid.webview.CommandException;
 import dev.erid.webview.ContentSecurity;
 import dev.erid.webview.ContentSecurity.Resource;
 import dev.erid.webview.Erid;
+import dev.erid.webview.Permissions;
 import dev.erid.webview.Window;
 import dev.erid.webview.WindowConfig;
 import java.io.ByteArrayInputStream;
@@ -99,6 +101,10 @@ public final class Main {
     closePolicy = selfTest ? "veto" : "allow";
     var exitFrom = System.getenv("ERID_EXIT_FROM");
     var scenario = System.getenv("ERID_SCENARIO");
+    if (scenario != null && scenario.startsWith("clipboard-")) {
+      ClipboardScenario.run(scenario);
+      return;
+    }
     // Dos servidores locales: uno ajeno y otro que la política permite en CONNECT e IMAGE.
     var foreign = selfTest ? testServer(foreignHits) : null;
     var allowed = selfTest ? testServer(allowedHits) : null;
@@ -120,6 +126,9 @@ public final class Main {
         .assets("early-crash".equals(scenario) ? slowStart(classpath("/web"))
             : selfTest ? withTestAssets(classpath("/web")) : classpath("/web"))
         .contentSecurity(policy)
+        // Solo para la prueba a mano: ERID_CLIPBOARD_READ=1 con el escenario "clipboard".
+        .permissions("clipboard".equals(scenario) && "1".equals(System.getenv("ERID_CLIPBOARD_READ"))
+            ? Permissions.none().allow(Capability.CLIPBOARD_READ) : Permissions.none())
         .command("config", _ -> config)
         .command("eridLog", call ->
             Long.toString(EridLog.count(call.argsJson().replace("\"", ""))))
@@ -480,7 +489,7 @@ public final class Main {
     });
   }
 
-  private static void killWebProcess() {
+  static void killWebProcess() {
     var processes = ProcessHandle.current().descendants().filter(Main::isWebProcess).toList();
     if (!processes.isEmpty()) {
       killed.incrementAndGet();
@@ -635,7 +644,7 @@ public final class Main {
   }
 
   /** Recursos bajo {@code root}; solo extensiones conocidas, así no se sirven directorios. */
-  private static AssetLoader classpath(String root) {
+  static AssetLoader classpath(String root) {
     return path -> {
       // Casos que solo provoca la autoprueba.
       if (path.equals("/big.bin")) {

@@ -1,5 +1,6 @@
 // Escenarios que run-tests.sh observa desde fuera (ERID_SCENARIO); no son la autoprueba.
-import { invoke, ready } from "../../../js/erid";
+import { invoke, readClipboardText, ready } from "../../../js/erid";
+import { clipboardRead } from "./clipboard";
 import { readClipboard } from "./selftest";
 
 export async function scenario(name: string) {
@@ -16,6 +17,7 @@ export async function scenario(name: string) {
   }
   ready();
   if (name === "clipboard") manualClipboard();
+  if (name === "clipboard-read") await clipboardRead();
   if (name.startsWith("reload-") || name === "crash-stuck") {
     if ((await invoke<number>("page")) === 1) {
       const file = name === "reload-slow" ? "ten.bin" : "hang.bin";
@@ -55,7 +57,32 @@ function manualClipboard() {
   };
   panel.querySelector("button")!.addEventListener("click", () => void attempt("con un clic"));
   void attempt("al cargar, sin clic");
+  manualRead();
   manualPermissions();
+}
+
+/** Prueba a mano de erid:clipboard.readText; con ERID_CLIPBOARD_READ=1 la capacidad está concedida. */
+function manualRead() {
+  const panel = document.body.appendChild(document.createElement("section"));
+  panel.innerHTML = `<p>Lectura de Erid: «permission_denied» sin ERID_CLIPBOARD_READ=1. Con el segundo
+    botón, cambia de ventana antes de 5 s.</p>`;
+  const output = document.createElement("pre");
+  // El texto solo se muestra en la ventana; al terminal va cuántos caracteres o el código.
+  const read = async (when: string) => {
+    const [shown, logged] = await readClipboardText().then(
+      (text) => [JSON.stringify(text.slice(0, 200)), `${text.length} caracteres`],
+      (e) => [e.code, e.code]);
+    output.textContent += `${when}: ${shown}\n`;
+    void invoke("print", `lectura de Erid ${when}: ${logged}`);
+  };
+  const button = (label: string, action: () => void) => {
+    const element = panel.appendChild(document.createElement("button"));
+    element.textContent = label;
+    element.addEventListener("click", action);
+  };
+  button("Leer con Erid", () => void read("con un clic"));
+  button("Leer con Erid en 5 s", () => setTimeout(() => void read("diferida"), 5000));
+  panel.append(output);
 }
 
 /** Prueba a mano con un clic real: las tres solicitudes deben acabar denegadas. */

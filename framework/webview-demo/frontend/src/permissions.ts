@@ -1,11 +1,18 @@
 // Contrato del puente (ADR 0003), visto desde la página.
-import { EridError, invoke, on } from "../../../js/erid";
+import { EridError, invoke, on, readClipboardText } from "../../../js/erid";
 
 type Check = (name: string, ok: boolean, seen: unknown) => void;
 
 export async function permissions(check: Check, failure: (command: string) => Promise<EridError>) {
-  const internal = await failure("erid:clipboard.readText");
+  const internal = await failure("erid:inventado");
   check("un erid:* que no existe es unknown_command", internal.code === "unknown_command", internal.code);
+  const denied = await readClipboardText().then(
+    () => new EridError("ninguno", "resuelta"), (e: EridError) => e);
+  check("sin la capacidad, leer el portapapeles es permission_denied",
+    denied.code === "permission_denied" && denied.message === "permiso no concedido",
+    `${denied.code}: ${denied.message}`);
+  const logged = await invoke<number>("eridLog", "permiso no concedido: erid:clipboard.readText");
+  check("y queda en el log de Java", logged === 1, `${logged} líneas`);
   const hostile = await failure(`a\nFALSO\u0007\u202e${"x".repeat(500)}`);
   check("el nombre devuelto va saneado y recortado",
     hostile.code === "unknown_command" && hostile.message.length < 100 &&
