@@ -404,6 +404,13 @@ Implementa el diseño aprobado en [`docs/design/webview-api.md`](docs/design/web
 - Kali Rolling 2026.3 (X11, Nix, `webkitgtk-6.0` 2.54.3): `run-tests.sh --jvm` 840 `OK` y 0 `FALLO`; la misma demo manual, sin fallos.
 - Sin probar: Debian 13.
 
+**ADR 0003, PR 3** (PR #16, fusionado en `main` como `af4d776`; validado a mano sobre `4f5f4f5`, con el mismo árbol de archivos):
+
+- CI de `main` sobre `af4d776` (run `52998774715`): Native Image 1934 `OK` y JVM 1436 `OK`, 0 `FALLO`.
+- Fedora 44 (Wayland, SELinux `Enforcing`, sin Nix, `webkitgtk6.0-2.52.1-1.fc44`): `run-tests.sh --jvm` 1138 `OK` y 0 `FALLO`. Demo manual: lecturas del portapapeles bloqueadas al cargar y con un clic; Ctrl+V y Ctrl+C en ambos sentidos; geolocalización con `error 1` y bloqueo del puntero con `WrongDocumentError`, ambos con línea `permiso denegado`; cierre con × con código 0; ninguna denegación AVC de Erid. No se conservó la salida literal y las notificaciones no tienen desglose individual.
+- Kali Rolling (X11, Nix, `webkitgtk-6.0` 2.54.3): `run-tests.sh --jvm` 1138 `OK` y 0 `FALLO`. Demo manual: se deniegan el portapapeles, el puntero, la geolocalización y las notificaciones; con un clic, leer el portapapeles emite `WebKitClipboardPermissionRequest`; cierre con × con código 0. Ctrl+V y Ctrl+C no se confirmaron en esa pasada.
+- Sin probar: Native Image en Fedora y Kali, cámara y micrófono, y la redirección de `devServer` hacia fuera.
+
 **Pendiente:**
 
 - Resolver la salida del proceso dentro del adaptador.
@@ -3066,6 +3073,7 @@ La primera meta no es implementar todo Tauri. Es demostrar una aplicación React
 | 30-12-2026 | Se actualiza Avaje a `1.0-RC2` (respuesta a #165): se retira `--exclude-config` y la metadata de Erid declara solo lo propio. Erid mantiene su `erid://`. Riesgo observado al leer las fuentes de RC2, **no reproducido**: conservar la exclusión con la copia basada en RC1 dejaría sin registrar downcalls de `LinuxAssets`, que se inicializa al cerrar la ventana. | Sin cambios de decisión; macOS y Windows sin probar |
 | 31-12-2026 | Se registra en 3.8 la validación de Avaje `1.0-RC2` (PR #14): CI, Fedora 44 y Kali, incluidos 31 fallos no reproducidos. | Sin cambios de decisión |
 | 31-12-2026 | ADR 0003, PR 2: nombres de comando estrictos, prefijo `erid:` reservado, parser estricto del puente y rechazos saneados en el log. | Implementado; permisos de WebKit, control de origen y capacidades pendientes |
-| 31-12-2026 | ADR 0003, PR 3: permisos de WebKit denegados y control del origen de la URI principal. Se acepta que Avaje evalúe su respuesta al binding también en un origen ajeno. | Implementado; capacidades pendientes. Sin validar en Fedora ni Kali |
+| 31-12-2026 | ADR 0003, PR 3: permisos de WebKit denegados y control del origen de la URI principal. Se acepta que Avaje evalúe su respuesta al binding también en un origen ajeno. | Implementado; capacidades pendientes. Validado a mano en Fedora 44 y Kali (3.8) |
+| 31-12-2026 | El PR 4 del ADR 0003 (`permission_denied`, API `Permissions` y lectura del portapapeles por GDK) pasa a `v0.1.0-alpha.4`; `v0.1.0-alpha.3` se prepara con lo ya fusionado (`af4d776`). | **Decisión aprobada** |
 
 **Regla de mantenimiento:** cada cambio de alcance, decisión aprobada, propuesta relevante o evidencia que modifique el diseño debe registrarse aquí y en la sección correspondiente. Mantener explícita la diferencia entre confirmado, propuesto, por validar y pendiente de decisión.
