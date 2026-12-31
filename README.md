@@ -114,7 +114,7 @@ Hacen falta JDK 25, Maven, Node 22, `pnpm` 11 y los paquetes `gtk4` y `webkitgtk
 ERID_ONLINE=1 framework/run-tests.sh --jvm
 m2=vertical-slice/.cache/m2
 cp=$(printf "%s:" framework/webview-*/target/webview-*-0.1.0-alpha.2.jar)
-cp=$cp$m2/io/avaje/webview/avaje-webview/1.0-RC1/avaje-webview-1.0-RC1.jar
+cp=$cp$m2/io/avaje/webview/avaje-webview/1.0-RC2/avaje-webview-1.0-RC2.jar
 cp=$cp:$m2/org/jspecify/jspecify/1.0.1/jspecify-1.0.1.jar
 java --enable-native-access=ALL-UNNAMED -cp "$cp" dev.erid.demo.Main
 ```
@@ -135,7 +135,7 @@ En otra, la demo en la JVM apuntando a ese servidor:
 ./vertical-slice/env.sh sh -c '
   m2=vertical-slice/.cache/m2
   cp=$(printf "%s:" framework/webview-*/target/webview-*-0.1.0-alpha.2.jar)
-  cp=$cp$m2/io/avaje/webview/avaje-webview/1.0-RC1/avaje-webview-1.0-RC1.jar
+  cp=$cp$m2/io/avaje/webview/avaje-webview/1.0-RC2/avaje-webview-1.0-RC2.jar
   cp=$cp:$m2/org/jspecify/jspecify/1.0.1/jspecify-1.0.1.jar
   ERID_DEV_SERVER=http://localhost:5173 java --enable-native-access=ALL-UNNAMED -cp "$cp" dev.erid.demo.Main
 '

@@ -14,7 +14,7 @@ m2="$cache/m2"
 export XDG_DATA_HOME="$cache/data-framework"
 cp="webview-demo/target/webview-demo-$version.jar:webview-api/target/webview-api-$version.jar"
 cp="$cp:webview-avaje/target/webview-avaje-$version.jar"
-cp="$cp:$m2/io/avaje/webview/avaje-webview/1.0-RC1/avaje-webview-1.0-RC1.jar:$m2/org/jspecify/jspecify/1.0.1/jspecify-1.0.1.jar"
+cp="$cp:$m2/io/avaje/webview/avaje-webview/1.0-RC2/avaje-webview-1.0-RC2.jar:$m2/org/jspecify/jspecify/1.0.1/jspecify-1.0.1.jar"
 # Sin volcados: cada aborto dejaría uno.
 ulimit -c 0
 status=0
