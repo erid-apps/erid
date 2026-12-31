@@ -10,6 +10,10 @@ export async function scenario(name: string) {
     void fetch("stuck.bin");
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
+  if (name === "foreign-origin") {
+    void invoke("slowForeign"); // responde cuando ya está cargada la otra página
+    await invoke("leaveOrigin"); // lo hace onReady, con ready() de abajo
+  }
   ready();
   if (name === "clipboard") manualClipboard();
   if (name.startsWith("reload-") || name === "crash-stuck") {
@@ -51,4 +55,40 @@ function manualClipboard() {
   };
   panel.querySelector("button")!.addEventListener("click", () => void attempt("con un clic"));
   void attempt("al cargar, sin clic");
+  manualPermissions();
+}
+
+/** Prueba a mano con un clic real: las tres solicitudes deben acabar denegadas. */
+function manualPermissions() {
+  const panel = document.body.appendChild(document.createElement("section"));
+  panel.innerHTML = `<p>3. Pulsa cada botón. Nada debe concederse y el terminal debe mostrar «permiso denegado».</p>`;
+  const output = document.createElement("pre");
+  const button = (name: string, request: (done: (result: string) => void) => void) => {
+    const element = panel.appendChild(document.createElement("button"));
+    element.textContent = name;
+    element.addEventListener("click", () => {
+      const done = (result: string) => {
+        const line = `${name}: ${result}`;
+        output.textContent += line + "\n";
+        void invoke("print", line);
+      };
+      try {
+        request(done);
+      } catch (e) {
+        done(String(e));
+      }
+    });
+  };
+  button("Bloquear el puntero", (done) => {
+    document.addEventListener("pointerlockchange", () => done("cambió (Esc lo suelta)"), { once: true });
+    document.addEventListener("pointerlockerror", () => done("pointerlockerror"), { once: true });
+    void (document.body.requestPointerLock() as unknown as Promise<void> | undefined)?.catch(
+      (e) => done(e.name));
+  });
+  button("Geolocalización", (done) =>
+    navigator.geolocation.getCurrentPosition(
+      () => done("CONCEDIDA"), (e) => done(`error ${e.code}: ${e.message}`)));
+  button("Notificaciones", (done) =>
+    void Notification.requestPermission().then(done, (e) => done(String(e))));
+  panel.append(output);
 }

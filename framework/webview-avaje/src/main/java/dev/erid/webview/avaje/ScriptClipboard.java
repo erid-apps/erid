@@ -77,6 +77,8 @@ final class ScriptClipboard {
       var view = (MemorySegment) VALUE_OBJECT.invokeExact(values);
       var settings = (MemorySegment) VIEW_SETTINGS.invokeExact(view);
       SET_CLIPBOARD_ACCESS.invokeExact(settings, 0);
+      // El mismo enganche entrega el WebView antes de la primera página.
+      PageGuard.attach(view);
     } catch (Throwable e) {
       System.err.println("erid: no se pudo bloquear el portapapeles: " + e);
     }

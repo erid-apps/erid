@@ -32,6 +32,11 @@ final class Bridge {
   String receive(String json) {
     String call = null;
     try {
+      // Antes de leer nada. Avaje evalúa igualmente su respuesta al binding (ADR 0003).
+      if (!window.trusted()) {
+        LOG.log(System.Logger.Level.WARNING, "mensaje ignorado: origen no válido");
+        return "null";
+      }
       switch (Dispatch.decide(Message.parse(json), application.commands().keySet())) {
         case Dispatch.Load() -> window.pageLoading();
         case Dispatch.Ready() -> {

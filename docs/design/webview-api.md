@@ -282,6 +282,7 @@ export function ready(): void; // llamar después de registrar los on(...)
 - Un mensaje de la página es un array JSON de cadenas: `["hello"]`, `["ready"]` o `["invoke", id, nombre, args]`, con esa longitud exacta. Solo se admiten los cuatro espacios en blanco de JSON. `args` no tiene tope propio.
 - Mensaje mal formado: si empieza por `"invoke", id` y el `id` mide como mucho 128 unidades UTF-16, la llamada se rechaza como `internal`; si no, no hay respuesta.
 - Cada rechazo escribe una línea `WARNING`, sin el contenido del mensaje. El nombre de un comando desconocido se sanea (controles, caracteres de formato, separadores de línea y subrogados sueltos) y se recorta a 64 puntos de código, en el log y en la respuesta.
+- Antes de atender un mensaje y antes de evaluar una respuesta o un evento, el backend exige que el documento principal sea del origen de la aplicación; si no, lo descarta y lo registra. Toda solicitud de permiso de WebKit se deniega ([ADR 0003](../adr/0003-scoped-permissions.md), puntos 5 y 6).
 - Códigos reservados: `unknown_command` e `internal`. [ADR 0003](../adr/0003-scoped-permissions.md) añade `permission_denied` para la primera capacidad (aprobado, sin implementar).
 - Los eventos emitidos antes de `ready()` se guardan y se entregan al llamarlo.
 - Las respuestas que lleguen con la ventana cerrada se descartan.
@@ -313,7 +314,7 @@ Código en `framework/` (`webview-api`, `webview-avaje`, `webview-demo`, SDK en 
 
 Rangos HTTP, varias ventanas, menús, diálogos, cancelación y plazos de comandos, y ACL por varias ventanas o varios orígenes.
 
-Los permisos acotados de `alpha.3` están en [ADR 0003](../adr/0003-scoped-permissions.md): nombres, parser, errores y logs implementados; permisos de WebKit, control de origen y capacidades, todavía no.
+Los permisos acotados de `alpha.3` están en [ADR 0003](../adr/0003-scoped-permissions.md): nombres, parser, errores, logs, permisos de WebKit y control de origen implementados; capacidades, todavía no.
 
 ## Sin probar
 
