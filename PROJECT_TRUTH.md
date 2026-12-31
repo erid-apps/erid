@@ -395,6 +395,15 @@ Implementa el diseño aprobado en [`docs/design/webview-api.md`](docs/design/web
 - **Las pruebas usan el portapapeles del sistema:** una corrida de Kali simultánea con la de Fedora falló en `return` y `stuck`, al cruzarse los textos de prueba a través de `spice-vdagent`, que comparte el portapapeles entre las máquinas virtuales.
 - Sin probar: el menú contextual «Pegar», el bloqueo del puntero, Native Image en Fedora y Kali, `env.sh` en Fedora (`NixOS/nix#2374`) y una GPU real.
 
+**Avaje `1.0-RC2`** (PR #14, fusionado en `main` como `def38d7`; validado sobre `04af091`):
+
+- CI (`workflow_dispatch`, run `52867443265`): Native Image 1513 `OK` y JVM 963 `OK`, 0 `FALLO`; el registro no contiene `MissingForeignRegistrationError` ni `LinuxAssets`.
+- Fedora 44 (Wayland, SELinux `Enforcing`, sin Nix, `webkitgtk6.0` 2.52.1, OpenJDK 25.0.2+10, `spice-vdagent` activo), primera corrida de `run-tests.sh --jvm` sobre `04af091`: 812 `OK` y **31 `FALLO`** (24 controles positivos de portapapeles, 2 del cierre `return` con 2 consultas y 5 de «código de salida 1»). Los controles negativos del portapapeles y el modo desarrollo pasaron.
+- En la misma máquina, `ERID_SELF_TEST=return` aislado: código 0, cierre con 1 consulta, 0 `FALLO`. Sin tocar teclado ni ratón, la batería completa dio 840 `OK` y 0 `FALLO` con `main` (`13957fc`, `1.0-RC1`) y al repetirla con `04af091`. **Los 31 `FALLO` no se reprodujeron y su causa no está confirmada.**
+- Demo manual en Fedora: las tres lecturas del portapapeles rechazadas, Ctrl+C y Ctrl+V, cierre con × con código 0. `ausearch -m avc -ts recent`: `<no matches>`.
+- Kali Rolling 2026.3 (X11, Nix, `webkitgtk-6.0` 2.54.3): `run-tests.sh --jvm` 840 `OK` y 0 `FALLO`; la misma demo manual, sin fallos.
+- Sin probar: Debian 13.
+
 **Pendiente:**
 
 - Resolver la salida del proceso dentro del adaptador.
@@ -3055,5 +3064,6 @@ La primera meta no es implementar todo Tauri. Es demostrar una aplicación React
 | 26-12-2026 | Se registra en 3.8 el corte efectivo de `v0.1.0-alpha.2`, su validación en Fedora 45 y Kali y el aviso en `v0.1.0-alpha.1`. | Sin cambios de decisión |
 | 30-12-2026 | [ADR 0003](docs/adr/0003-scoped-permissions.md): permisos acotados para `v0.1.0-alpha.3` (registrar = conceder, permisos de WebKit denegados, URI principal; la API Java de capacidades se difiere al PR 4). La ACL multi-ventana o multi-origen queda fuera de la v0.1. | **Decisión aprobada**; sin implementar |
 | 30-12-2026 | Se actualiza Avaje a `1.0-RC2` (respuesta a #165): se retira `--exclude-config` y la metadata de Erid declara solo lo propio. Erid mantiene su `erid://`. Riesgo observado al leer las fuentes de RC2, **no reproducido**: conservar la exclusión con la copia basada en RC1 dejaría sin registrar downcalls de `LinuxAssets`, que se inicializa al cerrar la ventana. | Sin cambios de decisión; macOS y Windows sin probar |
+| 31-12-2026 | Se registra en 3.8 la validación de Avaje `1.0-RC2` (PR #14): CI, Fedora 44 y Kali, incluidos 31 fallos no reproducidos. | Sin cambios de decisión |
 
 **Regla de mantenimiento:** cada cambio de alcance, decisión aprobada, propuesta relevante o evidencia que modifique el diseño debe registrarse aquí y en la sección correspondiente. Mantener explícita la diferencia entre confirmado, propuesto, por validar y pendiente de decisión.
