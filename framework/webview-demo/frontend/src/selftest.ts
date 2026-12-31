@@ -1,4 +1,5 @@
 import { EridError, invoke, on, ready } from "../../../js/erid";
+import { permissions } from "./permissions";
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -24,6 +25,7 @@ export async function selfTest(foreignUrl: string, allowedUrl: string) {
       await contentPolicy(foreignUrl, allowedUrl, check);
       await robustness(check, failure);
       await sdk(check, failure);
+      await permissions(check, failure);
       await slowAssets(check);
       await contentTypes(check);
       await clipboard(check);
