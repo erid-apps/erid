@@ -1,7 +1,7 @@
 # ADR 0003: Permisos acotados en `v0.1.0-alpha.3`
 
 - **Fecha:** 30 de diciembre de 2026
-- **Estado:** Aceptado (sin implementar)
+- **Estado:** Aceptado; implementado en parte (PR 2: nombres, parser, errores y logs)
 - **Contexto:** [`webview-api.md`](../design/webview-api.md), [`csp-and-dev-mode.md`](../design/csp-and-dev-mode.md), [ADR 0002](0002-avaje-webview-adoption-and-upstream-strategy.md), `framework/` en `87de439`
 
 Este ADR describe lo que se va a construir. Hasta que entren los PR de «Entrega», el comportamiento de Erid no cambia.
@@ -100,7 +100,7 @@ Cámara y micrófono quedan como **no verificados** en `erid://` mientras no exp
 **Nombres**, validados en `Builder` y en el constructor público de `Application`:
 
 - Comandos de la aplicación: `[A-Za-z][A-Za-z0-9_.-]{0,63}`, sin duplicados ni nulos (ni nombre ni comando).
-- El prefijo `erid:` está reservado. El patrón ya excluye `:`, así que la aplicación no puede registrarlo.
+- El prefijo `erid:` está reservado, sin distinguir mayúsculas y comprobado antes del patrón para dar un mensaje propio. El patrón ya excluye `:`. En el puente, solo `erid:` en minúsculas se busca en la lista interna.
 - Los comandos internos `erid:*` se validan contra una lista blanca interna de Erid.
 
 **Parser:** un mensaje es un array JSON de cadenas y nada más: `["hello"]`, `["ready"]` o `["invoke", id, nombre, args]`, con esa longitud exacta.
@@ -139,7 +139,7 @@ Al cerrar el PR 3 se decide si el PR 4 entra en `alpha.3` o en `alpha.4`.
 ## Entrega
 
 1. **PR 1:** este ADR.
-2. **PR 2:** validación de nombres, reserva de `erid:`, parser estricto, matriz de errores y logs de rechazo, con la decisión en una clase pura.
+2. **PR 2:** validación de nombres, reserva de `erid:`, parser estricto, matriz de errores y logs de rechazo, con la decisión en una clase pura. **Implementado** (31-12-2026): `CommandNames`, `Message` y `Dispatch`. Precisiones: el `id` de un mensaje mal formado se devuelve solo si mide como mucho 128; `args` no tiene tope propio; el saneado cubre además los caracteres de formato (marcas y aisladores de dirección).
 3. **PR 3:** `permission-request` y control de origen.
 4. **PR 4:** `Permissions`, `Capability`, `Builder.permissions(...)` y `erid:clipboard.readText`.
 

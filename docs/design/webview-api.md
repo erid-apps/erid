@@ -94,6 +94,7 @@ public record Application(
     }
 
     public Builder command(String name, Command command) {
+      CommandNames.check(name, command); // ver «Contrato del backend»
       if (commands.putIfAbsent(name, command) != null) {
         throw new IllegalArgumentException("comando repetido: " + name);
       }
@@ -117,7 +118,7 @@ public record Application(
           id,
           window != null ? window : WindowConfig.of(id.value()),
           Objects.requireNonNull(assets, "falta assets(...)"),
-          Map.copyOf(commands),
+          commands, // el constructor valida y copia el mapa
           onReady,
           onCloseRequested);
     }
@@ -277,6 +278,10 @@ export function ready(): void; // llamar después de registrar los on(...)
 - Antes de llamar a `AssetLoader`, el backend valida la ruta. La validación no se delega a la aplicación.
 - Se bloquea la navegación fuera del origen propio: el puente no debe quedar al alcance de páginas ajenas.
 - Los datos viajan a JavaScript como cadena escapada y se leen con `JSON.parse`; nunca se concatenan como código.
+- Nombres de comando: `[A-Za-z][A-Za-z0-9_.-]{0,63}`, sin nulos ni repetidos; el prefijo `erid:` está reservado, sin distinguir mayúsculas. Se validan en `Builder.command` y en el constructor de `Application`, que copia el mapa.
+- Un mensaje de la página es un array JSON de cadenas: `["hello"]`, `["ready"]` o `["invoke", id, nombre, args]`, con esa longitud exacta. Solo se admiten los cuatro espacios en blanco de JSON. `args` no tiene tope propio.
+- Mensaje mal formado: si empieza por `"invoke", id` y el `id` mide como mucho 128 unidades UTF-16, la llamada se rechaza como `internal`; si no, no hay respuesta.
+- Cada rechazo escribe una línea `WARNING`, sin el contenido del mensaje. El nombre de un comando desconocido se sanea (controles, caracteres de formato, separadores de línea y subrogados sueltos) y se recorta a 64 puntos de código, en el log y en la respuesta.
 - Códigos reservados: `unknown_command` e `internal`. [ADR 0003](../adr/0003-scoped-permissions.md) añade `permission_denied` para la primera capacidad (aprobado, sin implementar).
 - Los eventos emitidos antes de `ready()` se guardan y se entregan al llamarlo.
 - Las respuestas que lleguen con la ventana cerrada se descartan.
@@ -308,7 +313,7 @@ Código en `framework/` (`webview-api`, `webview-avaje`, `webview-demo`, SDK en 
 
 Rangos HTTP, varias ventanas, menús, diálogos, cancelación y plazos de comandos, y ACL por varias ventanas o varios orígenes.
 
-Los permisos acotados de `alpha.3` están en [ADR 0003](../adr/0003-scoped-permissions.md): aprobados, todavía sin implementar.
+Los permisos acotados de `alpha.3` están en [ADR 0003](../adr/0003-scoped-permissions.md): nombres, parser, errores y logs implementados; permisos de WebKit, control de origen y capacidades, todavía no.
 
 ## Sin probar
 
