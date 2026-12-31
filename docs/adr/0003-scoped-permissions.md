@@ -1,7 +1,7 @@
 # ADR 0003: Permisos acotados en `v0.1.0-alpha.3`
 
 - **Fecha:** 30 de diciembre de 2026
-- **Estado:** Aceptado; implementado en parte (PR 2: nombres, parser, errores y logs)
+- **Estado:** Aceptado; implementado en parte (PR 2: nombres, parser, errores y logs; PR 3: permisos de WebKit y URI principal)
 - **Contexto:** [`webview-api.md`](../design/webview-api.md), [`csp-and-dev-mode.md`](../design/csp-and-dev-mode.md), [ADR 0002](0002-avaje-webview-adoption-and-upstream-strategy.md), `framework/` en `87de439`
 
 Este ADR describe lo que se va a construir. Hasta que entren los PR de «Entrega», el comportamiento de Erid no cambia.
@@ -67,13 +67,15 @@ Se mantiene `frame-src 'none'` y el bloqueo de navegación, con pruebas explíci
 
 Las pruebas deben distinguir «el marco no se crea o no ejecuta nada» de «la prueba no llegó a intentarlo».
 
+**Resultado (PR 3, NixOS, `Xvfb`):** el marco del mismo origen lo bloquea `frame-src`, `window.open` llega a Erid y se bloquea, y `srcdoc` no ejecuta nada. Un `about:blank` vacío sí se crea y el padre alcanza su manejador `__webview__`; no cambia nada, porque el padre ya puede usar el puente. No se observó ningún marco que ejecute código propio. En `devServer` no hay CSP de Erid: un marco del mismo origen puede llamar.
+
 ### 5. URI principal
 
 Antes de despachar un mensaje, y antes de evaluar una respuesta o un evento, Erid lee `webkit_web_view_get_uri` y compara el **origen exacto** (esquema, host y puerto), nunca un prefijo de la URI. El origen válido es `erid://localhost`, o el de `devServer` cuando está activo (solo JVM).
 
 Si no hay WebView, la URI es nula o no se puede interpretar, o el origen no coincide, **falla cerrado y no evalúa JavaScript en esa página**, tampoco para informar del rechazo:
 
-- **Mensaje entrante:** no se atiende (ni `hello`, `ready` o `invoke`) y el rechazo se registra saneado en Java. La promesa de una llamada queda sin resolver.
+- **Mensaje entrante:** no se atiende (ni `hello`, `ready` o `invoke`) y el rechazo se registra en Java, sin el contenido. La promesa de una llamada queda sin resolver.
 - **Respuesta:** se descarta y se registra. El comando ya se ejecutó: sus efectos no se deshacen.
 - **Evento:** se descarta y se registra; no se vuelve a encolar.
 
@@ -81,7 +83,13 @@ La comprobación de salida se hace **justo antes de evaluar el JavaScript**, no 
 
 **Esto no identifica el marco emisor.** La URI es la del documento principal y, durante una navegación, puede ser ya la de destino.
 
-El WebView hace falta antes de la primera carga. `WebProcess` lo obtiene hoy cuando esta termina; habrá que engancharlo antes, como hace `ScriptClipboard`, lo que depende de detalles internos de Avaje (ADR 0002).
+El WebView hace falta antes de la primera carga: lo entrega el enganche de `load-changed` de `ScriptClipboard`, lo que depende de detalles internos de Avaje (ADR 0002). Si no llega o no se puede conectar `permission-request`, se ignora todo mensaje y queda una línea en el log.
+
+**Comparación (PR 3):** se toma `esquema://autoridad` de la URI, hasta `/`, `?` o `#`, se pasan a minúsculas las letras ASCII y se exige igualdad. Se rechazan autoridad vacía, `@`, `\`, espacios, controles y cualquier carácter no ASCII. No se interpreta la URI entera.
+
+**Excepción: la respuesta propia de Avaje (31-12-2026).** Al volver cualquier binding, Avaje evalúa `window.__webview__.onReply(id, 0, "null")` en la página, y no ofrece API para evitarlo. Ocurre también con un mensaje ignorado. Erid no evalúa nada ni despacha el comando o evento, y la promesa de `invoke` sigue sin resolverse. `id` lo elige la página y Avaje lo escapa siempre como cadena (comillas, barra, controles y todo lo no ASCII; comprobado en `1.0-RC2` con entradas hostiles): no permite inyectar código. Sustituir el binding queda como posibilidad futura.
+
+Los bindings propios de Avaje (por ejemplo, la consola con `devTools`) no pasan por este control.
 
 La comprobación no puede romper los escenarios `reload-slow`, `crash`, `early-crash-dev` ni el modo `devServer`.
 
@@ -92,6 +100,8 @@ El adaptador conecta `permission-request` antes de la primera carga y **deniega 
 Es un cambio de comportamiento: según la documentación de WebKitGTK, el bloqueo del puntero se concede hoy por defecto (sin probar).
 
 Las pruebas deben comprobar que el manejador **se invoca** y deniega; que la función de la página falle no basta. Para demostrarlo sirve cualquier solicitud que llegue a emitirse, como el bloqueo del puntero, la geolocalización o las notificaciones, y `navigator.mediaDevices` en `devServer` si allí está disponible.
+
+**Resultado (PR 3, `Xvfb`):** geolocalización, notificaciones y bloqueo del puntero se emiten en `erid://` y el manejador las deniega.
 
 Cámara y micrófono quedan como **no verificados** en `erid://` mientras no exponga `navigator.mediaDevices` (sin comprobar). Lo que se observe en `devServer` o con otro permiso no lo verifica. Cada tipo de solicitud que no llegue a emitirse se anota igual, no como aprobado.
 
@@ -140,7 +150,7 @@ Al cerrar el PR 3 se decide si el PR 4 entra en `alpha.3` o en `alpha.4`.
 
 1. **PR 1:** este ADR.
 2. **PR 2:** validación de nombres, reserva de `erid:`, parser estricto, matriz de errores y logs de rechazo, con la decisión en una clase pura. **Implementado** (31-12-2026): `CommandNames`, `Message` y `Dispatch`. Precisiones: el `id` de un mensaje mal formado se devuelve solo si mide como mucho 128; `args` no tiene tope propio; el saneado cubre además los caracteres de formato (marcas y aisladores de dirección).
-3. **PR 3:** `permission-request` y control de origen.
+3. **PR 3:** `permission-request` y control de origen. **Implementado** (31-12-2026): `PageGuard` y `Origin`.
 4. **PR 4:** `Permissions`, `Capability`, `Builder.permissions(...)` y `erid:clipboard.readText`.
 
 Las pruebas nuevas van en `PermissionChecks.java` y `permissions.ts`, sin refactorizar `Main.java`. Lo que no necesita GTK se prueba como unitaria; el resto en JVM y Native Image con el aislamiento de WebKit activo. El job `native` no corre en los PR: los cambios de FFM o de metadata de GraalVM requieren lanzarlo con `workflow_dispatch` antes de fusionar.
