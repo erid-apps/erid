@@ -9,7 +9,7 @@ Este ADR describe lo que se va a construir. Hasta que entren los PR de «Entrega
 ## Contexto
 
 - Solo se puede invocar lo registrado con `Builder.command(...)`. Con una ventana y un origen, una segunda lista de comandos permitidos repetiría ese registro.
-- `avaje-webview` 1.0-RC1 entrega al host solo el texto del mensaje, sin origen ni marco. La señal `script-message-received` de WebKitGTK 6.0 tampoco los publica, aunque WebKit los recibe internamente (leído en su rama `main`, no en 2.52.6 ni 2.54.3).
+- `avaje-webview` 1.0-RC1 entrega al host solo el texto del mensaje, sin origen ni marco. La señal `script-message-received` de WebKitGTK 6.0 tampoco los publica, aunque WebKit los recibe internamente (leído en su rama `main`, no en 2.52.6 ni 2.54.3). `1.0-RC2` no cambia esto (leído en sus fuentes el 30-12-2026).
 - El manejador nativo es alcanzable desde un marco. Hoy los marcos ajenos se frenan con `frame-src 'none'` y el bloqueo de navegación.
 - El constructor público de `Application` no valida nombres, y `command("")` se acepta.
 - Un comando inexistente se rechaza sin dejar rastro en el log.

@@ -52,12 +52,6 @@
             <configuration>
               <mainClass>dev.erid.demo.Main</mainClass>
               <imageName>erid-demo</imageName>
-              <buildArgs>
-                <!-- Necesario mientras avaje-webview no corrija su metadata (ADR 0002). -->
-                <buildArg>--exclude-config</buildArg>
-                <buildArg>.*avaje-webview.*\.jar</buildArg>
-                <buildArg>/META-INF/native-image/.*</buildArg>
-              </buildArgs>
             </configuration>
           </plugin>
         </plugins>

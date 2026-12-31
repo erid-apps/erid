@@ -292,7 +292,7 @@ export function ready(): void; // llamar después de registrar los on(...)
 
 Código en `framework/` (`webview-api`, `webview-avaje`, `webview-demo`, SDK en `framework/js/erid.ts`). Autoprueba: `./vertical-slice/env.sh framework/run-tests.sh`, 25 comprobaciones que pasan en JVM y Native Image con las tres formas de cierre (usuario, `close()` y comprobación que lanza una excepción).
 
-- El build de cada aplicación debe pasar a `native-image` `--exclude-config .*avaje-webview.*\.jar /META-INF/native-image/.*`: GraalVM no admite esa opción desde una biblioteca. Dejará de hacer falta cuando Avaje corrija su metadata.
+- El build de cada aplicación debe pasar a `native-image` `--exclude-config .*avaje-webview.*\.jar /META-INF/native-image/.*`: GraalVM no admite esa opción desde una biblioteca. Dejará de hacer falta cuando Avaje corrija su metadata. **Desde `1.0-RC2` (30-12-2026) ya no hace falta** y no debe pasarse.
 - `onReady` se invoca en cada llamada a `ready()`, también tras recargar la página.
 - Solo se navega dentro de `erid://localhost/`. Quedan bloqueados también los marcos ajenos, `about:srcdoc` incluido, y las ventanas nuevas.
 - El bloqueo de navegación no cubre `fetch`, imágenes ni scripts externos; de eso se encarga la CSP ([`csp-and-dev-mode.md`](csp-and-dev-mode.md)).

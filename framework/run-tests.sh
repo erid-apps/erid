@@ -38,12 +38,12 @@ mvn -B -ntp $mvn_offline $profile -Dmaven.repo.local="$m2" -DskipTests package >
 grep -E "Finished generating" "$cache/fw-build.log"
 cp="webview-demo/target/webview-demo-$version.jar:webview-api/target/webview-api-$version.jar"
 cp="$cp:webview-avaje/target/webview-avaje-$version.jar"
-cp="$cp:$m2/io/avaje/webview/avaje-webview/1.0-RC1/avaje-webview-1.0-RC1.jar:$m2/org/jspecify/jspecify/1.0.1/jspecify-1.0.1.jar"
+cp="$cp:$m2/io/avaje/webview/avaje-webview/1.0-RC2/avaje-webview-1.0-RC2.jar:$m2/org/jspecify/jspecify/1.0.1/jspecify-1.0.1.jar"
 status=0
 # Todos los timeout llevan -k: hay cuelgues que ignoran SIGTERM. Entonces dan 137 en vez de 124.
 echo "--- Pruebas unitarias (sin ventana)"
 java -cp "webview-api/target/test-classes:webview-api/target/classes" dev.erid.webview.ApiUnitChecks || status=1
-java -cp "webview-avaje/target/test-classes:webview-avaje/target/classes:webview-api/target/classes:$m2/io/avaje/webview/avaje-webview/1.0-RC1/avaje-webview-1.0-RC1.jar" \
+java -cp "webview-avaje/target/test-classes:webview-avaje/target/classes:webview-api/target/classes:$m2/io/avaje/webview/avaje-webview/1.0-RC2/avaje-webview-1.0-RC2.jar" \
   dev.erid.webview.avaje.AvajeUnitChecks || status=1
 if [ $unit_only = 1 ]; then exit $status; fi
 # Un proceso que aborta al salir puede haber impreso todo en orden: el código también cuenta.
