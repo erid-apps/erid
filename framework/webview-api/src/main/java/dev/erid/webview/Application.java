@@ -13,12 +13,14 @@ public record Application(
     WindowConfig window,
     AssetLoader assets,
     ContentSecurity contentSecurity,
+    Permissions permissions,
     Optional<URI> devServer,
     Map<String, Command> commands,
     Consumer<Window> onReady,
     Predicate<Window> onCloseRequested) {
 
   public Application {
+    Objects.requireNonNull(permissions, "permissions");
     devServer = devServer.map(Application::devOrigin);
     commands = CommandNames.copy(commands);
   }
@@ -49,6 +51,7 @@ public record Application(
     private WindowConfig window;
     private AssetLoader assets;
     private ContentSecurity contentSecurity = ContentSecurity.strict();
+    private Permissions permissions = Permissions.none();
     private URI devServer;
     private Consumer<Window> onReady = _ -> {};
     private Predicate<Window> onCloseRequested = _ -> true;
@@ -70,6 +73,12 @@ public record Application(
     /** Por defecto, {@link ContentSecurity#strict()}. */
     public Builder contentSecurity(ContentSecurity contentSecurity) {
       this.contentSecurity = Objects.requireNonNull(contentSecurity);
+      return this;
+    }
+
+    /** Capacidades nativas para la interfaz. Por defecto, {@link Permissions#none()}. */
+    public Builder permissions(Permissions permissions) {
+      this.permissions = Objects.requireNonNull(permissions, "permissions");
       return this;
     }
 
@@ -123,6 +132,7 @@ public record Application(
           window != null ? window : WindowConfig.of(id.value()),
           Objects.requireNonNull(assets, "falta assets(...)"),
           contentSecurity,
+          permissions,
           Optional.ofNullable(devServer),
           commands,
           onReady,

@@ -18,6 +18,7 @@ final class PermissionChecks {
   private PermissionChecks() {}
 
   static void run() {
+    capabilities();
     for (var name : List.of("a", "Z", "echo", "a.b-c_d9", "erid", "erid.x", "a".repeat(64))) {
       equal("nombre válido por Builder: " + name, true,
           builder().command(name, NOTHING).build().commands().containsKey(name));
@@ -60,6 +61,23 @@ final class PermissionChecks {
         () -> application.commands().put("b", NOTHING));
   }
 
+  private static void capabilities() {
+    var none = Permissions.none();
+    var read = none.allow(Capability.CLIPBOARD_READ);
+    equal("por defecto no se concede nada", false,
+        builder().build().permissions().allows(Capability.CLIPBOARD_READ));
+    equal("allow concede", true, read.allows(Capability.CLIPBOARD_READ));
+    equal("allow no modifica el original", false, none.allows(Capability.CLIPBOARD_READ));
+    equal("Builder entrega los permisos", true, builder().permissions(read).build().permissions()
+        .allows(Capability.CLIPBOARD_READ));
+    throwing("allow(null)", NullPointerException.class, () -> none.allow(null));
+    throwing("permissions(null)", NullPointerException.class, () -> builder().permissions(null));
+    var base = builder().build();
+    throwing("permisos nulos por constructor", NullPointerException.class,
+        () -> new Application(base.id(), base.window(), base.assets(), base.contentSecurity(),
+            null, base.devServer(), base.commands(), base.onReady(), base.onCloseRequested()));
+  }
+
   private static void reserved(String path, Runnable action) {
     try {
       action.run();
@@ -77,6 +95,6 @@ final class PermissionChecks {
   private static Application direct(Map<String, Command> commands) {
     var base = builder().build();
     return new Application(base.id(), base.window(), base.assets(), base.contentSecurity(),
-        base.devServer(), commands, base.onReady(), base.onCloseRequested());
+        base.permissions(), base.devServer(), commands, base.onReady(), base.onCloseRequested());
   }
 }

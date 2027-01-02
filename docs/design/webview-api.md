@@ -126,6 +126,20 @@ public record Application(
 }
 ```
 
+### `Permissions` y `Capability` (desde `alpha.4`)
+
+```java
+public enum Capability { CLIPBOARD_READ }
+
+public final class Permissions {
+  public static Permissions none();                       // por defecto
+  public Permissions allow(Capability capability);        // devuelve otra; rechaza null
+  public boolean allows(Capability capability);
+}
+```
+
+Se configuran con `Builder.permissions(...)`; `Application` tiene el componente `permissions`. No se conceden ni revocan en ejecución ([ADR 0003](../adr/0003-scoped-permissions.md)).
+
 ### `AppId`
 
 ```java
@@ -269,6 +283,7 @@ export class EridError extends Error { code: string }
 export function invoke<T>(command: string, args?: unknown): Promise<T>;
 export function on<T>(event: string, handler: (data: T) => void): () => void; // devuelve la baja
 export function ready(): void; // llamar después de registrar los on(...)
+export function readClipboardText(): Promise<string>; // necesita Capability.CLIPBOARD_READ
 ```
 
 ## Contrato del backend
@@ -283,7 +298,9 @@ export function ready(): void; // llamar después de registrar los on(...)
 - Mensaje mal formado: si empieza por `"invoke", id` y el `id` mide como mucho 128 unidades UTF-16, la llamada se rechaza como `internal`; si no, no hay respuesta.
 - Cada rechazo escribe una línea `WARNING`, sin el contenido del mensaje. El nombre de un comando desconocido se sanea (controles, caracteres de formato, separadores de línea y subrogados sueltos) y se recorta a 64 puntos de código, en el log y en la respuesta.
 - Antes de atender un mensaje y antes de evaluar una respuesta o un evento, el backend exige que el documento principal sea del origen de la aplicación; si no, lo descarta y lo registra. Toda solicitud de permiso de WebKit se deniega ([ADR 0003](../adr/0003-scoped-permissions.md), puntos 5 y 6).
-- Códigos reservados: `unknown_command` e `internal`. [ADR 0003](../adr/0003-scoped-permissions.md) añade `permission_denied` para la primera capacidad (aprobado, sin implementar).
+- Códigos reservados: `unknown_command`, `internal`, `permission_denied` y los que empiezan por `clipboard_`.
+- `erid:clipboard.readText` lee texto del portapapeles (hasta 1 MiB, plazo de 5 s, una a la vez) solo con `Capability.CLIPBOARD_READ`, que vale sin gesto del usuario. Códigos y límites observados en [ADR 0003](../adr/0003-scoped-permissions.md), punto 8.
+- Contra un dueño del portapapeles que no responde, el plazo libera el turno, pero lo de esa lectura sigue en memoria hasta que GIO llama a su callback: repetir lecturas acumula una cada 5 s.
 - Los eventos emitidos antes de `ready()` se guardan y se entregan al llamarlo.
 - Las respuestas que lleguen con la ventana cerrada se descartan.
 
@@ -314,7 +331,7 @@ Código en `framework/` (`webview-api`, `webview-avaje`, `webview-demo`, SDK en 
 
 Rangos HTTP, varias ventanas, menús, diálogos, cancelación y plazos de comandos, y ACL por varias ventanas o varios orígenes.
 
-Los permisos acotados de `alpha.3` están en [ADR 0003](../adr/0003-scoped-permissions.md): nombres, parser, errores, logs, permisos de WebKit y control de origen implementados; las capacidades llegan en `alpha.4`.
+Los permisos acotados de `alpha.3` están en [ADR 0003](../adr/0003-scoped-permissions.md): nombres, parser, errores, logs, permisos de WebKit y control de origen y capacidades (`alpha.4`) implementados.
 
 ## Sin probar
 

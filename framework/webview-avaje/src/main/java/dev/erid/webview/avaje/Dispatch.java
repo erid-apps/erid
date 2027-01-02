@@ -1,12 +1,14 @@
 package dev.erid.webview.avaje;
 
+import dev.erid.webview.Capability;
+import dev.erid.webview.Permissions;
 import java.util.Set;
 
 /** Qué hacer con un mensaje de la página (ADR 0003). Sin GTK ni estado. */
 final class Dispatch {
 
-  /** Comandos {@code erid:*} que existen. El primero llegará con su capacidad (PR 4). */
-  private static final Set<String> INTERNAL = Set.of();
+  /** El único comando {@code erid:*} que existe. */
+  static final String READ_CLIPBOARD = "erid:clipboard.readText";
 
   private static final int MAX_LOGGED = 64;
 
@@ -20,6 +22,8 @@ final class Dispatch {
 
   record Run(String id, String name, String args) implements Action {}
 
+  record ReadClipboard(String id) implements Action {}
+
   /**
    * @param id la llamada que hay que rechazar, o null si no hay a quién responder (entonces
    *     {@code code} y {@code message} también son null)
@@ -27,14 +31,21 @@ final class Dispatch {
    */
   record Reject(String id, String code, String message, String log) implements Action {}
 
-  static Action decide(Message message, Set<String> commands) {
+  static Action decide(Message message, Set<String> commands, Permissions permissions) {
     return switch (message) {
       case Message.Hello() -> new Load();
       case Message.Ready() -> new Ready();
       case Message.Invoke(var id, var name, var args) -> {
-        // Los erid:* se buscan en la lista de Erid, nunca en la de la aplicación.
-        boolean known = name.startsWith("erid:") ? INTERNAL.contains(name) : commands.contains(name);
-        if (known) {
+        // Los erid:* son de Erid: nunca se buscan entre los de la aplicación. La capacidad se
+        // comprueba en cada llamada.
+        if (name.equals(READ_CLIPBOARD)) {
+          if (permissions.allows(Capability.CLIPBOARD_READ)) {
+            yield new ReadClipboard(id);
+          }
+          yield new Reject(id, "permission_denied", "permiso no concedido",
+              "permiso no concedido: " + READ_CLIPBOARD);
+        }
+        if (!name.startsWith("erid:") && commands.contains(name)) {
           yield new Run(id, name, args);
         }
         var text = "comando no registrado: " + clean(name);

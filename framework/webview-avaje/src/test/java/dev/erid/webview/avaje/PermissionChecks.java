@@ -3,6 +3,9 @@ package dev.erid.webview.avaje;
 import static dev.erid.webview.avaje.AvajeUnitChecks.check;
 import static dev.erid.webview.avaje.AvajeUnitChecks.equal;
 
+import dev.erid.webview.Capability;
+import dev.erid.webview.Permissions;
+import java.nio.charset.CharacterCodingException;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
@@ -15,6 +18,8 @@ final class PermissionChecks {
   static void run() {
     parser();
     decision();
+    capability();
+    clipboardText();
     clean();
     origin();
   }
@@ -91,7 +96,8 @@ final class PermissionChecks {
         List.of(decide(new Message.Ready(), commands), decide(new Message.Ready(), commands)));
     equal("decisión: comando registrado", new Dispatch.Run("1", "eco", "x"),
         decide(new Message.Invoke("1", "eco", "x"), commands));
-    for (var name : List.of("Eco", "nada", "", "erid:clipboard.readText", "erid:eco")) {
+    for (var name : List.of("Eco", "nada", "", "erid:inventado", "erid:eco", "ERID:clipboard.readText",
+        "erid:clipboard.readtext")) {
       // Ni aunque un erid:* se colara entre los de la aplicación.
       var action = decide(new Message.Invoke("1", name, "x"), Set.of("eco", "erid:eco"));
       equal("decisión: desconocido '" + name + "'", new Dispatch.Reject("1", "unknown_command",
@@ -110,6 +116,50 @@ final class PermissionChecks {
             && hostile.log().length() < 100, hostile.log().length());
   }
 
+  private static void capability() {
+    var read = new Message.Invoke("1", "erid:clipboard.readText", "null");
+    var granted = Permissions.none().allow(Capability.CLIPBOARD_READ);
+    equal("capacidad: sin conceder es permission_denied", new Dispatch.Reject("1",
+        "permission_denied", "permiso no concedido",
+        "permiso no concedido: erid:clipboard.readText"), decide(read, Set.of()));
+    equal("capacidad: concedida", new Dispatch.ReadClipboard("1"),
+        Dispatch.decide(read, Set.of(), granted));
+    equal("capacidad: ni un comando propio con ese nombre la sustituye",
+        "permission_denied",
+        ((Dispatch.Reject) decide(read, Set.of("erid:clipboard.readText"))).code());
+    equal("capacidad: concedida no abre otros erid:*", "unknown_command", ((Dispatch.Reject)
+        Dispatch.decide(new Message.Invoke("1", "erid:otro", ""), Set.of(), granted)).code());
+  }
+
+  private static void clipboardText() {
+    var max = new ClipboardText();
+    check("portapapeles: justo el tope cabe", max.add(new byte[ClipboardText.MAX_BYTES]), "");
+    check("portapapeles: un byte más no", !max.add(new byte[1]), "");
+    check("portapapeles: de una vez, un byte más tampoco",
+        !new ClipboardText().add(new byte[ClipboardText.MAX_BYTES + 1]), "");
+    equal("portapapeles: vacío", "", decoded());
+    equal("portapapeles: carácter partido entre bloques", "ñ\uD83D\uDE80",
+        decoded(new byte[] {(byte) 0xc3}, new byte[] {(byte) 0xb1, (byte) 0xf0, (byte) 0x9f},
+            new byte[] {(byte) 0x9a, (byte) 0x80}));
+    for (var bad : List.of(new byte[] {(byte) 0xff}, new byte[] {(byte) 0xc3},
+        new byte[] {(byte) 0xc0, (byte) 0xaf}, new byte[] {(byte) 0xed, (byte) 0xa0, (byte) 0x80})) {
+      equal("portapapeles: UTF-8 no válido " + Arrays.toString(bad), null, decoded(bad));
+    }
+  }
+
+  /** El texto, o null si no es UTF-8 válido. */
+  private static String decoded(byte[]... blocks) {
+    var text = new ClipboardText();
+    for (var block : blocks) {
+      text.add(block);
+    }
+    try {
+      return text.decode();
+    } catch (CharacterCodingException e) {
+      return null;
+    }
+  }
+
   private static void clean() {
     equal("saneado: texto normal", "eco ñ \uD83D\uDE80", Dispatch.clean("eco ñ \uD83D\uDE80"));
     for (var bad : List.of("\n", "\r", "\t", "\0", "\u001b", "\u007f", "\u0085", "\u009b",
@@ -125,7 +175,7 @@ final class PermissionChecks {
   }
 
   private static Dispatch.Action decide(Message message, Set<String> commands) {
-    return Dispatch.decide(message, commands);
+    return Dispatch.decide(message, commands, Permissions.none());
   }
 
   private static void parsed(String text, Message expected) {

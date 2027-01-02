@@ -172,6 +172,23 @@ foreign_origin JVM "$cache/fw-jvm-foreign.log" java --enable-native-access=ALL-U
 if [ $native = 1 ]; then
   foreign_origin "Native Image" "$cache/fw-native-foreign.log" webview-demo/target/erid-demo
 fi
+# erid:clipboard.readText con la capacidad concedida; el dueño del portapapeles es otro proceso.
+clipboard_read() { # $1 = etiqueta, $2 = registro; el resto, la orden
+  label=$1 log=$2
+  shift 2
+  ERID_SCENARIO=clipboard-read timeout -k 5 120 "$@" > "$log" 2>&1
+  code=$?
+  grep -E "^(OK|FALLO)" "$log"
+  if [ $code -ne 0 ] || [ "$(grep -c '^OK    portapapeles' "$log")" -ne 20 ] \
+      || grep -qE '^FALLO|CRITICAL' "$log"; then
+    echo "FALLO $label: lectura del portapapeles, código $code"; grep -E 'erid|Exception|WARNING|CRITICAL' "$log"; status=1
+  fi
+}
+echo "--- Lectura del portapapeles"
+clipboard_read JVM "$cache/fw-jvm-clipboard.log" java --enable-native-access=ALL-UNNAMED -cp "$cp" dev.erid.demo.Main
+if [ $native = 1 ]; then
+  clipboard_read "Native Image" "$cache/fw-native-clipboard.log" webview-demo/target/erid-demo
+fi
 # Cambiar de página con los 8 huecos del tope ocupados: la nueva no puede esperar detrás de ellos.
 replaced() { # $1 = escenario, $2 = etiqueta, $3 = registro; el resto, la orden
   scenario=$1 label=$2 log=$3

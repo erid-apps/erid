@@ -58,6 +58,35 @@ final class Gtk {
     }
   }
 
+  /** Como otra aplicación que solo ofrece esos bytes con ese tipo. */
+  static void setClipboard(String mimeType, byte[] content) {
+    try (var arena = Arena.ofConfined()) {
+      var display = (MemorySegment) function("gdk_display_get_default",
+          FunctionDescriptor.of(ADDRESS)).invokeExact();
+      var clipboard = (MemorySegment) function("gdk_display_get_clipboard",
+          FunctionDescriptor.of(ADDRESS, ADDRESS)).invokeExact(display);
+      var data = arena.allocate(content.length);
+      data.copyFrom(MemorySegment.ofArray(content));
+      var bytes = (MemorySegment) function("libglib-2.0.so.0", "g_bytes_new",
+          FunctionDescriptor.of(ADDRESS, ADDRESS, JAVA_LONG)).invokeExact(data, (long) content.length);
+      var provider = (MemorySegment) function("gdk_content_provider_new_for_bytes",
+          FunctionDescriptor.of(ADDRESS, ADDRESS, ADDRESS))
+          .invokeExact(arena.allocateFrom(mimeType), bytes);
+      var owned = (int) function("gdk_clipboard_set_content",
+          FunctionDescriptor.of(JAVA_INT, ADDRESS, ADDRESS)).invokeExact(clipboard, provider);
+      // El proveedor y el portapapeles se quedan con sus propias referencias.
+      function("libgobject-2.0.so.0", "g_object_unref", FunctionDescriptor.ofVoid(ADDRESS))
+          .invokeExact(provider);
+      function("libglib-2.0.so.0", "g_bytes_unref", FunctionDescriptor.ofVoid(ADDRESS))
+          .invokeExact(bytes);
+      if (owned == 0) {
+        throw new IllegalStateException("no se pudo ocupar el portapapeles");
+      }
+    } catch (Throwable e) {
+      throw new IllegalStateException(e);
+    }
+  }
+
   /** Control positivo de la prueba del portapapeles: devuelve a la página el acceso de Avaje. */
   static void allowScriptClipboard(boolean allowed) {
     var window = window();
