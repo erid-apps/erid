@@ -18,6 +18,7 @@ final class AvajeWindow implements Window {
 
   private final Webview view;
   private final BooleanSupplier trusted;
+  private final BooleanSupplier noDocument;
   private final ArrayDeque<String> outbox = new ArrayDeque<>();
   private final ArrayDeque<String> waitingForReady = new ArrayDeque<>();
   private boolean overflowReported;
@@ -25,10 +26,14 @@ final class AvajeWindow implements Window {
   // volatile: isClosed() lo lee sin bloqueo desde cualquier hilo.
   private volatile boolean closed;
 
-  /** @param trusted si la página cargada es de la aplicación; se consulta en el hilo de la interfaz */
-  AvajeWindow(Webview view, BooleanSupplier trusted) {
+  /**
+   * @param trusted si la página cargada es de la aplicación; se consulta en el hilo de la interfaz
+   * @param noDocument si no hay documento cargado; se consulta en el mismo hilo
+   */
+  AvajeWindow(Webview view, BooleanSupplier trusted, BooleanSupplier noDocument) {
     this.view = view;
     this.trusted = trusted;
+    this.noDocument = noDocument;
   }
 
   /** En el hilo de la interfaz. */
@@ -136,8 +141,14 @@ final class AvajeWindow implements Window {
       }
       // Justo antes de evaluar: lo que no tiene a quién ir se descarta, no vuelve a la cola.
       if (!trusted()) {
-        System.getLogger("erid").log(System.Logger.Level.WARNING,
-            "respuesta o evento descartado: origen no válido");
+        // Sin documento es lo esperable tras una caída del proceso web: no es otro origen.
+        if (noDocument.getAsBoolean()) {
+          System.getLogger("erid").log(System.Logger.Level.DEBUG,
+              "respuesta o evento descartado: no hay documento cargado");
+        } else {
+          System.getLogger("erid").log(System.Logger.Level.WARNING,
+              "respuesta o evento descartado: origen no válido");
+        }
         continue;
       }
       // Uno a uno: si un envío falla, los siguientes salen igual.

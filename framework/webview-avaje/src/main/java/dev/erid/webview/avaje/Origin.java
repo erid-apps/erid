@@ -5,6 +5,11 @@ final class Origin {
 
   private Origin() {}
 
+  /** WebKit deja la URI nula o vacía mientras no hay documento, como entre una caída y la recarga. */
+  static boolean absent(String uri) {
+    return uri == null || uri.isEmpty();
+  }
+
   /**
    * Si el esquema, el host y el puerto de {@code uri} son los de {@code expected}, que va en
    * minúsculas. No interpreta la URI entera: la ruta y la consulta pueden traer caracteres que

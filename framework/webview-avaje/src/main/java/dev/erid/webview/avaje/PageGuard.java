@@ -88,6 +88,21 @@ final class PageGuard {
     }
   }
 
+  /** Solo distingue el aviso de un descarte: ante un fallo devuelve false. */
+  static boolean noDocument() {
+    if (view == null) {
+      return false;
+    }
+    try {
+      var uri = (MemorySegment) GET_URI.invokeExact(view);
+      return Origin.absent(
+          uri.address() == 0 ? null : uri.reinterpret(Long.MAX_VALUE).getString(0));
+    } catch (Throwable e) {
+      LOG.log(System.Logger.Level.ERROR, "no se pudo comprobar el origen", e);
+      return false;
+    }
+  }
+
   /** Upcall: deniega y devuelve TRUE. No toma referencia a la solicitud ni puede lanzar. */
   private static int permissionRequest(
       MemorySegment webView, MemorySegment request, MemorySegment data) {
