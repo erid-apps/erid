@@ -18,6 +18,7 @@ final class AvajeWindow implements Window {
 
   private final Webview view;
   private final BooleanSupplier trusted;
+  private final BooleanSupplier noDocument;
   private final Runnable discard;
   private final ArrayDeque<String> outbox = new ArrayDeque<>();
   private final ArrayDeque<String> waitingForReady = new ArrayDeque<>();
@@ -28,11 +29,14 @@ final class AvajeWindow implements Window {
 
   /**
    * @param trusted si la página cargada es de la aplicación; se consulta en el hilo de la interfaz
+   * @param noDocument si no hay documento cargado; se consulta en el mismo hilo
    * @param discard abandona lo que la página tenga a medias; se llama en el hilo de la interfaz
    */
-  AvajeWindow(Webview view, BooleanSupplier trusted, Runnable discard) {
+  AvajeWindow(
+      Webview view, BooleanSupplier trusted, BooleanSupplier noDocument, Runnable discard) {
     this.view = view;
     this.trusted = trusted;
+    this.noDocument = noDocument;
     this.discard = discard;
   }
 
@@ -157,8 +161,14 @@ final class AvajeWindow implements Window {
       }
       // Justo antes de evaluar: lo que no tiene a quién ir se descarta, no vuelve a la cola.
       if (!trusted()) {
-        System.getLogger("erid").log(System.Logger.Level.WARNING,
-            "respuesta o evento descartado: origen no válido");
+        // Sin documento es lo esperable tras una caída del proceso web: no es otro origen.
+        if (noDocument.getAsBoolean()) {
+          System.getLogger("erid").log(System.Logger.Level.DEBUG,
+              "respuesta o evento descartado: no hay documento cargado");
+        } else {
+          System.getLogger("erid").log(System.Logger.Level.WARNING,
+              "respuesta o evento descartado: origen no válido");
+        }
         continue;
       }
       // Uno a uno: si un envío falla, los siguientes salen igual.

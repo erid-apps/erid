@@ -38,6 +38,10 @@ final class PermissionChecks {
         "erid://localhost\u0000/", "erid://loc\u00e1lhost/", "erid://%6cocalhost/")) {
       check("origen ajeno: " + uri, !Origin.matches(uri, own), uri);
     }
+    check("sin documento: URI nula o vacía", Origin.absent(null) && Origin.absent(""), "ausente");
+    for (var uri : List.of(" ", "about:blank", "data:text/html,x", "erid://ajeno/", own)) {
+      check("con documento: " + uri, !Origin.absent(uri), uri);
+    }
     var dev = "http://localhost:5173";
     check("origen de desarrollo", Origin.matches(dev + "/src/a.tsx?v=1", dev), dev);
     check("origen de desarrollo en el puerto 80",
