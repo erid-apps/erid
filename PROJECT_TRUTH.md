@@ -371,7 +371,7 @@ Implementa el diseño aprobado en [`docs/design/webview-api.md`](docs/design/web
 
 **Auditorías** (hallazgos, correcciones y mediciones de cada una): [`4608ca8`](docs/audits/audit-4608ca8.md), [`901d6a6`](docs/audits/audit-901d6a6.md), [`c1ddfed`](docs/audits/audit-c1ddfed.md), [`cc721e1`](docs/audits/audit-cc721e1.md) y [`c0a60ab`](docs/audits/audit-c0a60ab.md). Recomendación vigente (hallazgo 11): antes de fusionar cambios en FFM o en la metadata de GraalVM, lanzar `workflow_dispatch`, porque el job `native` no corre en los PR.
 
-**Corte `v0.1.0-alpha.1`** (25-12-2026): preparado en el PR #10, sobre `89c41f3` (incluye `437049b`); la versión se subió en el PR #9. Sin tag ni release todavía.
+**Corte `v0.1.0-alpha.1`** (25-12-2026): preparado en el PR #10, sobre `89c41f3` (incluye `437049b`); la versión se subió en el PR #9. Al registrarlo aún no había tag ni release; se publicaron después, sobre `c826b1b` (la sexta auditoría, abajo, ya parte de él). Firmas en [`SECURITY.md`](SECURITY.md).
 
 - CI sobre `89c41f3`: JVM 833 `OK` y 0 fallos (runs `51863471273`, del PR, y `51863469563`, manual); Native Image 1258 `OK` y 0 fallos (run `51863469563`). En NixOS: 1258 `OK` y 0 fallos con `sh` y con `dash`, y `exit-control.sh` da `134` a la primera en `exit` y `exit-user`. El bloque «Sin Nix» del README se probó en NixOS dentro del devShell (711 `OK`), no con los paquetes de Fedora.
 - Fedora 45 sobre `437049b` (sin Nix, librerías nativas, Wayland, SELinux `Enforcing`): `run-tests.sh --jvm` 583 `OK` y 0 fallos en `fw-jvm-*.log`, `exit-control.sh` `134` (2555 y 2443 ms), `ausearch` sin denegaciones AVC y cierre con el botón × con código 0. Sin probar Native Image ni `env.sh`: el instalador de Nix 2.36.1 falla por `NixOS/nix#2374`.
@@ -403,6 +403,7 @@ Implementa el diseño aprobado en [`docs/design/webview-api.md`](docs/design/web
 - Demo manual en Fedora: las tres lecturas del portapapeles rechazadas, Ctrl+C y Ctrl+V, cierre con × con código 0. `ausearch -m avc -ts recent`: `<no matches>`.
 - Kali Rolling 2026.3 (X11, Nix, `webkitgtk-6.0` 2.54.3): `run-tests.sh --jvm` 840 `OK` y 0 `FALLO`; la misma demo manual, sin fallos.
 - Sin probar: Debian 13.
+- **Procedencia del jar** (01-01-2027): `avaje-webview-1.0-RC2.jar`, descargado de Maven Central, SHA-256 `c5b70e5960ef5e48e88d490236bd358e951d1befee0bc7332967df29b98c8a22`. Su SHA-1 coincide con el `.sha1` publicado; existe un `.asc`, **sin verificar** (no hay `gpg`). El repositorio de Avaje no tiene tag `1.0-RC2`; la séptima auditoría señala el commit `47cc857` (`47cc857316455fff308d800b13183f962d0b9799`, con mensaje `1.0-RC2`). **Sin comprobar** que compilar ese commit reproduzca el jar.
 
 **ADR 0003, PR 3** (PR #16, fusionado en `main` como `af4d776`; validado a mano sobre `4f5f4f5`, con el mismo árbol de archivos):
 
@@ -426,6 +427,7 @@ Implementa el diseño aprobado en [`docs/design/webview-api.md`](docs/design/web
 - Probar los pasos del README desde cero con Nix.
 - Repetir la medición de `framework/results.json` y fijar el umbral de PSS.
 - Revisar el ADR 0002 el 20-01-2027 (respondido el 25-12-2026 con `1.0-RC2`; ver la actualización del ADR).
+- Pedir al mantenedor de `avaje-webview` el tag `1.0-RC2`.
 
 **CI con GitHub Actions** (24-12-2026, `.github/workflows/ci.yml`, PR #1):
 
@@ -3084,5 +3086,6 @@ La primera meta no es implementar todo Tauri. Es demostrar una aplicación React
 | 31-12-2026 | ADR 0003, PR 3: permisos de WebKit denegados y control del origen de la URI principal. Se acepta que Avaje evalúe su respuesta al binding también en un origen ajeno. | Implementado; capacidades pendientes. Validado a mano en Fedora 44 y Kali (3.8) |
 | 31-12-2026 | El PR 4 del ADR 0003 (`permission_denied`, API `Permissions` y lectura del portapapeles por GDK) pasa a `v0.1.0-alpha.4`; `v0.1.0-alpha.3` se prepara con lo ya fusionado (`af4d776`). | **Decisión aprobada** |
 | 31-12-2026 | Se registra en 3.8 el corte efectivo de `v0.1.0-alpha.3` (`0742f7b`), su CI, el tag firmado con una clave distinta de la anterior y la Pre-release sin artefactos. | Sin cambios de decisión |
+| 01-01-2027 | Séptima auditoría, hallazgos 26, 28 y 29: estado del tag de `v0.1.0-alpha.1`, [`SECURITY.md`](SECURITY.md) con las claves de firma y procedencia del jar de Avaje `1.0-RC2`. | Sin cambios de decisión |
 
 **Regla de mantenimiento:** cada cambio de alcance, decisión aprobada, propuesta relevante o evidencia que modifique el diseño debe registrarse aquí y en la sección correspondiente. Mantener explícita la diferencia entre confirmado, propuesto, por validar y pendiente de decisión.
